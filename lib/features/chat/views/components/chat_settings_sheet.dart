@@ -7,6 +7,7 @@ import 'package:localmind/core/theme/colors.dart';
 import '../../../../core/providers/app_providers.dart';
 import '../../../conversations/providers/conversation_providers.dart' as conv;
 import '../../providers/chat_mcp_providers.dart';
+import '../../providers/chat_params_providers.dart';
 import '../../providers/chat_service_providers.dart';
 import 'auto_approved_tools_list.dart';
 import 'mcp_warning_notice.dart';
@@ -49,7 +50,8 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
     // Parameters
     final temperature = activeConv?.temperature ?? settings.temperature;
     final topP = activeConv?.topP ?? settings.topP;
-    final maxTokens = activeConv?.maxTokens ?? settings.maxTokens;
+    // The chat's own limit, else the model's, else the app default.
+    final maxTokens = ref.watch(chatParamsProvider.select((p) => p.maxTokens));
 
     final hasOverrides =
         activeConv?.temperature != null ||

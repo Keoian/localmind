@@ -137,6 +137,18 @@ class AppSettings {
   /// conversation id.
   final Map<String, List<String>> conversationAutoApprovedTools;
 
+  /// The reply limit, in tokens, the user set for single models, by
+  /// [modelKey]. A model without an entry uses [maxTokens].
+  final Map<String, int> modelMaxTokens;
+
+  /// The key of a model on a server in [modelMaxTokens].
+  static String modelKey(String serverId, String modelId) =>
+      '$serverId::$modelId';
+
+  /// The reply limit set for this model, or null when it uses the default.
+  int? maxTokensForModel(String serverId, String modelId) =>
+      modelMaxTokens[modelKey(serverId, modelId)];
+
   AppSettings({
     this.temperature = 0.7,
     this.topP = 0.9,
@@ -210,6 +222,7 @@ class AppSettings {
     this.savedMcpIntegrations = const [],
     this.autoApprovedTools = const [],
     this.conversationAutoApprovedTools = const {},
+    this.modelMaxTokens = const {},
   });
 
   AppSettings copyWith({
@@ -283,6 +296,7 @@ class AppSettings {
     List<McpIntegration>? savedMcpIntegrations,
     List<String>? autoApprovedTools,
     Map<String, List<String>>? conversationAutoApprovedTools,
+    Map<String, int>? modelMaxTokens,
   }) {
     return AppSettings(
       temperature: temperature ?? this.temperature,
@@ -389,6 +403,7 @@ class AppSettings {
       autoApprovedTools: autoApprovedTools ?? this.autoApprovedTools,
       conversationAutoApprovedTools:
           conversationAutoApprovedTools ?? this.conversationAutoApprovedTools,
+      modelMaxTokens: modelMaxTokens ?? this.modelMaxTokens,
     );
   }
 
@@ -466,6 +481,7 @@ class AppSettings {
           .toList(),
       'autoApprovedTools': autoApprovedTools,
       'conversationAutoApprovedTools': conversationAutoApprovedTools,
+      'modelMaxTokens': modelMaxTokens,
     };
   }
 
@@ -564,6 +580,14 @@ class AppSettings {
             },
             _ => const {},
           },
+      modelMaxTokens: switch (map['modelMaxTokens']) {
+        final Map byModel => {
+          for (final entry in byModel.entries)
+            if (entry.value case final num limit when limit >= 1)
+              entry.key.toString(): limit.toInt(),
+        },
+        _ => const {},
+      },
     );
   }
 

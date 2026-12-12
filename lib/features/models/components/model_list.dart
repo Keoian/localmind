@@ -1,5 +1,6 @@
 import 'package:hugeicons/hugeicons.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:localmind/core/logger/app_logger.dart';
 import 'package:localmind/core/providers/app_providers.dart';
@@ -106,6 +107,12 @@ class _ModelListState extends ConsumerState<ModelList> {
     final l10n = AppLocalizations.of(context)!;
     final metadata = ref.read(modelMetadataProvider)[model.id];
     final noteController = TextEditingController(text: metadata?.note ?? '');
+    final modelMaxTokens = ref
+        .read(settingsProvider)
+        .maxTokensForModel(widget.serverId, model.id);
+    // The field keeps its text here: a controller would be disposed while
+    // the closing sheet still shows the focused field.
+    var maxTokensEntry = modelMaxTokens?.toString() ?? '';
 
     await showModalBottomSheet<void>(
       context: context,
@@ -182,6 +189,24 @@ class _ModelListState extends ConsumerState<ModelList> {
                     if (ctx.mounted) Navigator.pop(ctx);
                   },
                 ),
+                if (!model.isImageGeneration) ...[
+                  TextFormField(
+                    key: const ValueKey('model_max_tokens'),
+                    initialValue: maxTokensEntry,
+                    onChanged: (text) => maxTokensEntry = text,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      labelText: l10n.model_max_tokens_label,
+                      hintText: l10n.model_max_tokens_hint(settings.maxTokens),
+                      helperText: l10n.model_max_tokens_help,
+                      helperMaxLines: 2,
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 TextField(
                   controller: noteController,
                   decoration: InputDecoration(
@@ -202,6 +227,15 @@ class _ModelListState extends ConsumerState<ModelList> {
                     const SizedBox(width: 8),
                     FilledButton(
                       onPressed: () async {
+                        // An empty field returns the model to the app
+                        // default.
+                        ref
+                            .read(settingsProvider.notifier)
+                            .setModelMaxTokens(
+                              widget.serverId,
+                              model.id,
+                              int.tryParse(maxTokensEntry.trim()),
+                            );
                         await _guard(ctx, l10n, () {
                           return ref
                               .read(modelMetadataProvider.notifier)

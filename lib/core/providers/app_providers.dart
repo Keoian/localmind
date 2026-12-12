@@ -82,6 +82,21 @@ class SettingsNotifier extends Notifier<AppSettings> {
       _update(state.copyWith(temperature: value));
   void setTopP(double value) => _update(state.copyWith(topP: value));
   void setMaxTokens(int value) => _update(state.copyWith(maxTokens: value));
+
+  /// Sets the reply limit of one model, or removes it when [maxTokens] is
+  /// null so the model uses the default again.
+  void setModelMaxTokens(String serverId, String modelId, int? maxTokens) {
+    final key = AppSettings.modelKey(serverId, modelId);
+    final byModel = {...state.modelMaxTokens};
+    if (maxTokens == null || maxTokens < 1) {
+      if (byModel.remove(key) == null) return;
+    } else {
+      if (byModel[key] == maxTokens) return;
+      byModel[key] = maxTokens;
+    }
+    _update(state.copyWith(modelMaxTokens: byModel));
+  }
+
   void setContextLength(int value) => _update(
     state.copyWith(contextLength: value, contextLengthOverridden: true),
   );
