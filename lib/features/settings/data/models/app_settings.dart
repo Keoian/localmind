@@ -5,6 +5,7 @@ import 'package:flutter_edge_ai/flutter_edge_ai.dart';
 
 import '../../../../core/models/enums.dart';
 import '../../../../features/chat/data/models/mcp_integration.dart';
+import '../../../../features/chat/data/tools/tool_grant.dart';
 import '../../../../features/chat/utils/image_upload_utils.dart';
 import '../../../../features/memory/data/models/user_memory.dart';
 import '../../../../features/tts/data/kitten_tts_model.dart';
@@ -98,6 +99,18 @@ class AppSettings {
   /// number.
   static const defaultMaxToolRounds = 6;
 
+  /// The most rounds the user can allow. Every round is another request to
+  /// the model, so a mistyped number must not start thousands of them.
+  static const maxToolRoundsLimit = 100;
+
+  /// [value] as a round count the app accepts: at most
+  /// [maxToolRoundsLimit], or null when it is not a round count at all.
+  static int? toolRoundsFrom(Object? value) => switch (value) {
+    final num rounds when rounds >= 1 =>
+      rounds > maxToolRoundsLimit ? maxToolRoundsLimit : rounds.toInt(),
+    _ => null,
+  };
+
   /// Rounds of tool calls one reply may run. The request that follows the
   /// last round offers no tools, so the model has to answer in text.
   final int maxToolRounds;
@@ -129,13 +142,13 @@ class AppSettings {
   final List<UserMemory> memories;
   final List<McpIntegration> savedMcpIntegrations;
 
-  /// Names of the tools that run without asking in every conversation,
-  /// because the user chose "Always accept" for them.
-  final List<String> autoApprovedTools;
+  /// The tools that run without asking in every conversation, because the
+  /// user chose "Always accept" for them.
+  final List<ToolGrant> autoApprovedTools;
 
-  /// Names of the tools that run without asking in one conversation, by
-  /// conversation id.
-  final Map<String, List<String>> conversationAutoApprovedTools;
+  /// The tools that run without asking in one conversation, by conversation
+  /// id.
+  final Map<String, List<ToolGrant>> conversationAutoApprovedTools;
 
   AppSettings({
     this.temperature = 0.7,
@@ -281,8 +294,8 @@ class AppSettings {
     String? memoryProfile,
     List<UserMemory>? memories,
     List<McpIntegration>? savedMcpIntegrations,
-    List<String>? autoApprovedTools,
-    Map<String, List<String>>? conversationAutoApprovedTools,
+    List<ToolGrant>? autoApprovedTools,
+    Map<String, List<ToolGrant>>? conversationAutoApprovedTools,
   }) {
     return AppSettings(
       temperature: temperature ?? this.temperature,
@@ -464,8 +477,13 @@ class AppSettings {
       'savedMcpIntegrations': savedMcpIntegrations
           .map((i) => i.toJson())
           .toList(),
-      'autoApprovedTools': autoApprovedTools,
-      'conversationAutoApprovedTools': conversationAutoApprovedTools,
+      'autoApprovedTools': [
+        for (final grant in autoApprovedTools) grant.toJson(),
+      ],
+      'conversationAutoApprovedTools': {
+        for (final entry in conversationAutoApprovedTools.entries)
+          entry.key: [for (final grant in entry.value) grant.toJson()],
+      },
     };
   }
 
@@ -536,10 +554,8 @@ class AppSettings {
       locationToolsEnabled: map['locationToolsEnabled'] ?? false,
       autoCollapseThinking: map['autoCollapseThinking'] ?? false,
       autoCollapseToolCalls: map['autoCollapseToolCalls'] ?? false,
-      maxToolRounds: switch (map['maxToolRounds']) {
-        final num rounds when rounds >= 1 => rounds.toInt(),
-        _ => defaultMaxToolRounds,
-      },
+      maxToolRounds:
+          toolRoundsFrom(map['maxToolRounds']) ?? defaultMaxToolRounds,
       showPromptProcessingIndicator:
           map['showPromptProcessingIndicator'] ?? true,
       sendTemperature: map['sendTemperature'] ?? true,
@@ -553,22 +569,19 @@ class AppSettings {
       savedMcpIntegrations: _parseSavedMcpIntegrations(
         map['savedMcpIntegrations'],
       ),
-      autoApprovedTools: _parseToolNames(map['autoApprovedTools']),
+      autoApprovedTools: ToolGrant.listFromJson(map['autoApprovedTools']),
       conversationAutoApprovedTools:
           switch (map['conversationAutoApprovedTools']) {
             final Map byConversation => {
               for (final entry in byConversation.entries)
-                if (_parseToolNames(entry.value) case final tools
-                    when tools.isNotEmpty)
-                  entry.key.toString(): tools,
+                if (ToolGrant.listFromJson(entry.value) case final grants
+                    when grants.isNotEmpty)
+                  entry.key.toString(): grants,
             },
             _ => const {},
           },
     );
   }
-
-  static List<String> _parseToolNames(dynamic value) =>
-      value is List ? value.whereType<String>().toList() : const [];
 
   static List<McpIntegration> _parseSavedMcpIntegrations(dynamic value) {
     if (value is List) {

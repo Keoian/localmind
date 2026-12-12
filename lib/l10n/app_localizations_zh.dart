@@ -766,8 +766,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcp_tool_round_limit => 'Tool call limit per reply';
 
   @override
-  String get mcp_tool_round_limit_desc =>
-      'How many rounds of tool calls a model can make in one reply. After the last round it has to answer.';
+  String mcp_tool_round_limit_desc(int max) {
+    return 'How many rounds of tool calls a model can make in one reply, up to $max. After the last round it has to answer.';
+  }
 
   @override
   String get show_data_indicator => '显示数据指示器';
@@ -2342,6 +2343,16 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get tool_always_accept_desc =>
       'The tool will run without asking, in this conversation or in all of them. You can undo this in the MCP settings.';
+
+  @override
+  String tool_approval_server(String server) {
+    return 'From the MCP server $server';
+  }
+
+  @override
+  String tool_always_accept_server_only(String server) {
+    return 'It covers this tool from $server only.';
+  }
 
   @override
   String get tool_always_accept_this_chat => 'This conversation';

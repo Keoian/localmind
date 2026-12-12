@@ -1066,9 +1066,15 @@
   "@mcp_tool_round_limit": {
     "description": "Label of the number field that sets how many rounds of tool calls one reply may run"
   },
-  "mcp_tool_round_limit_desc": "How many rounds of tool calls a model can make in one reply. After the last round it has to answer.",
+  "mcp_tool_round_limit_desc": "How many rounds of tool calls a model can make in one reply, up to {max}. After the last round it has to answer.",
   "@mcp_tool_round_limit_desc": {
-    "description": "Description of the tool call limit number field"
+    "description": "Description of the tool call limit number field",
+    "placeholders": {
+      "max": {
+        "type": "int",
+        "example": "100"
+      }
+    }
   },
   "show_data_indicator": "Show Data Indicator",
   "@show_data_indicator": {
@@ -3084,6 +3090,26 @@
   "tool_always_accept_desc": "The tool will run without asking, in this conversation or in all of them. You can undo this in the MCP settings.",
   "@tool_always_accept_desc": {
     "description": "Explains what always accepting a tool does"
+  },
+  "tool_approval_server": "From the MCP server {server}",
+  "@tool_approval_server": {
+    "description": "Names the MCP server a tool comes from, in the tool approval dialog and in the lists of always-accepted tools",
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "Home tools"
+      }
+    }
+  },
+  "tool_always_accept_server_only": "It covers this tool from {server} only.",
+  "@tool_always_accept_server_only": {
+    "description": "Added to the always-accept explanation for a tool that comes from an MCP server",
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "Home tools"
+      }
+    }
   },
   "tool_always_accept_this_chat": "This conversation",
   "@tool_always_accept_this_chat": {
