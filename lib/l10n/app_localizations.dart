@@ -1548,8 +1548,8 @@ abstract class AppLocalizations {
   /// Description of the tool call limit number field
   ///
   /// In en, this message translates to:
-  /// **'How many rounds of tool calls a model can make in one reply. After the last round it has to answer.'**
-  String get mcp_tool_round_limit_desc;
+  /// **'How many rounds of tool calls a model can make in one reply, up to {max}. After the last round it has to answer.'**
+  String mcp_tool_round_limit_desc(int max);
 
   /// Toggle for data indicator visibility
   ///
@@ -4473,6 +4473,18 @@ abstract class AppLocalizations {
   /// **'The tool will run without asking, in this conversation or in all of them. You can undo this in the MCP settings.'**
   String get tool_always_accept_desc;
 
+  /// Names the MCP server a tool comes from, in the tool approval dialog and in the lists of always-accepted tools
+  ///
+  /// In en, this message translates to:
+  /// **'From the MCP server {server}'**
+  String tool_approval_server(String server);
+
+  /// Added to the always-accept explanation for a tool that comes from an MCP server
+  ///
+  /// In en, this message translates to:
+  /// **'It covers this tool from {server} only.'**
+  String tool_always_accept_server_only(String server);
+
   /// Always accept the tool in the current conversation only
   ///
   /// In en, this message translates to:
@@ -6308,6 +6320,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You are a helpful assistant…'**
   String get default_system_prompt_hint;
+
+  /// Shown under Max Tokens in the chat parameters of a chat that does not exist yet, when the selected model has its own reply limit
+  ///
+  /// In en, this message translates to:
+  /// **'Response limit. This model has its own, and changing it here changes it for the model.'**
+  String get max_tokens_model_desc;
+
+  /// Label of the number field for the default reply limit in tokens
+  ///
+  /// In en, this message translates to:
+  /// **'Default Max Tokens'**
+  String get default_max_tokens;
+
+  /// Description of the default max tokens field
+  ///
+  /// In en, this message translates to:
+  /// **'The longest reply a model may write, thinking included. A chat or a model can have its own limit.'**
+  String get default_max_tokens_desc;
+
+  /// Label of the reply limit field in a model's options
+  ///
+  /// In en, this message translates to:
+  /// **'Max tokens for this model'**
+  String get model_max_tokens_label;
+
+  /// Hint in the per-model max tokens field, showing the app default that applies when it is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Default ({count})'**
+  String model_max_tokens_hint(int count);
+
+  /// Help text under the per-model max tokens field
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to use the default. A chat\'s own limit still wins.'**
+  String get model_max_tokens_help;
 
   /// Notice above the input while another chat's reply generates in the background
   ///

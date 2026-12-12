@@ -5,6 +5,7 @@ import 'package:flutter_edge_ai/flutter_edge_ai.dart';
 
 import '../../../../core/models/enums.dart';
 import '../../../../features/chat/data/models/mcp_integration.dart';
+import '../../../../features/chat/data/tools/tool_grant.dart';
 import '../../../../features/chat/utils/image_upload_utils.dart';
 import '../../../../features/memory/data/models/user_memory.dart';
 import '../../../../features/tts/data/kitten_tts_model.dart';
@@ -98,6 +99,18 @@ class AppSettings {
   /// number.
   static const defaultMaxToolRounds = 6;
 
+  /// The most rounds the user can allow. Every round is another request to
+  /// the model, so a mistyped number must not start thousands of them.
+  static const maxToolRoundsLimit = 100;
+
+  /// [value] as a round count the app accepts: at most
+  /// [maxToolRoundsLimit], or null when it is not a round count at all.
+  static int? toolRoundsFrom(Object? value) => switch (value) {
+    final num rounds when rounds >= 1 =>
+      rounds > maxToolRoundsLimit ? maxToolRoundsLimit : rounds.toInt(),
+    _ => null,
+  };
+
   /// Rounds of tool calls one reply may run. The request that follows the
   /// last round offers no tools, so the model has to answer in text.
   final int maxToolRounds;
@@ -129,13 +142,40 @@ class AppSettings {
   final List<UserMemory> memories;
   final List<McpIntegration> savedMcpIntegrations;
 
-  /// Names of the tools that run without asking in every conversation,
-  /// because the user chose "Always accept" for them.
-  final List<String> autoApprovedTools;
+  /// The tools that run without asking in every conversation, because the
+  /// user chose "Always accept" for them.
+  final List<ToolGrant> autoApprovedTools;
 
-  /// Names of the tools that run without asking in one conversation, by
-  /// conversation id.
-  final Map<String, List<String>> conversationAutoApprovedTools;
+  /// The tools that run without asking in one conversation, by conversation
+  /// id.
+  final Map<String, List<ToolGrant>> conversationAutoApprovedTools;
+
+  /// The reply limit, in tokens, the user set for single models, by
+  /// [modelKey]. A model without an entry uses [maxTokens].
+  final Map<String, int> modelMaxTokens;
+
+  /// The key of a model on a server in [modelMaxTokens].
+  static String modelKey(String serverId, String modelId) =>
+      '$serverId::$modelId';
+
+  /// The reply limit set for this model, or null when it uses the default.
+  int? maxTokensForModel(String serverId, String modelId) =>
+      modelMaxTokens[modelKey(serverId, modelId)];
+
+  /// The largest reply limit the app accepts. No model writes this much in
+  /// one reply; it keeps a mistyped number from reaching the server.
+  static const maxTokensLimit = 1000000;
+
+  /// The digits a reply limit can have, for the fields that take one.
+  static const maxTokensDigits = 7;
+
+  /// [value] as a reply limit the app accepts: at most [maxTokensLimit], or
+  /// null when it is not a limit at all.
+  static int? maxTokensFrom(Object? value) => switch (value) {
+    final num limit when limit >= 1 =>
+      limit > maxTokensLimit ? maxTokensLimit : limit.toInt(),
+    _ => null,
+  };
 
   AppSettings({
     this.temperature = 0.7,
@@ -210,6 +250,7 @@ class AppSettings {
     this.savedMcpIntegrations = const [],
     this.autoApprovedTools = const [],
     this.conversationAutoApprovedTools = const {},
+    this.modelMaxTokens = const {},
   });
 
   AppSettings copyWith({
@@ -281,8 +322,9 @@ class AppSettings {
     String? memoryProfile,
     List<UserMemory>? memories,
     List<McpIntegration>? savedMcpIntegrations,
-    List<String>? autoApprovedTools,
-    Map<String, List<String>>? conversationAutoApprovedTools,
+    List<ToolGrant>? autoApprovedTools,
+    Map<String, List<ToolGrant>>? conversationAutoApprovedTools,
+    Map<String, int>? modelMaxTokens,
   }) {
     return AppSettings(
       temperature: temperature ?? this.temperature,
@@ -389,6 +431,7 @@ class AppSettings {
       autoApprovedTools: autoApprovedTools ?? this.autoApprovedTools,
       conversationAutoApprovedTools:
           conversationAutoApprovedTools ?? this.conversationAutoApprovedTools,
+      modelMaxTokens: modelMaxTokens ?? this.modelMaxTokens,
     );
   }
 
@@ -464,8 +507,14 @@ class AppSettings {
       'savedMcpIntegrations': savedMcpIntegrations
           .map((i) => i.toJson())
           .toList(),
-      'autoApprovedTools': autoApprovedTools,
-      'conversationAutoApprovedTools': conversationAutoApprovedTools,
+      'autoApprovedTools': [
+        for (final grant in autoApprovedTools) grant.toJson(),
+      ],
+      'conversationAutoApprovedTools': {
+        for (final entry in conversationAutoApprovedTools.entries)
+          entry.key: [for (final grant in entry.value) grant.toJson()],
+      },
+      'modelMaxTokens': modelMaxTokens,
     };
   }
 
@@ -473,7 +522,7 @@ class AppSettings {
     return AppSettings(
       temperature: map['temperature']?.toDouble() ?? 0.7,
       topP: map['topP']?.toDouble() ?? 0.9,
-      maxTokens: map['maxTokens']?.toInt() ?? 2048,
+      maxTokens: maxTokensFrom(map['maxTokens']) ?? 2048,
       contextLength: map['contextLength']?.toInt() ?? 4096,
       // Settings saved before this flag existed: only a non-default value
       // can be a deliberate choice, so 4096 migrates to server-default mode.
@@ -536,10 +585,8 @@ class AppSettings {
       locationToolsEnabled: map['locationToolsEnabled'] ?? false,
       autoCollapseThinking: map['autoCollapseThinking'] ?? false,
       autoCollapseToolCalls: map['autoCollapseToolCalls'] ?? false,
-      maxToolRounds: switch (map['maxToolRounds']) {
-        final num rounds when rounds >= 1 => rounds.toInt(),
-        _ => defaultMaxToolRounds,
-      },
+      maxToolRounds:
+          toolRoundsFrom(map['maxToolRounds']) ?? defaultMaxToolRounds,
       showPromptProcessingIndicator:
           map['showPromptProcessingIndicator'] ?? true,
       sendTemperature: map['sendTemperature'] ?? true,
@@ -553,22 +600,26 @@ class AppSettings {
       savedMcpIntegrations: _parseSavedMcpIntegrations(
         map['savedMcpIntegrations'],
       ),
-      autoApprovedTools: _parseToolNames(map['autoApprovedTools']),
+      autoApprovedTools: ToolGrant.listFromJson(map['autoApprovedTools']),
       conversationAutoApprovedTools:
           switch (map['conversationAutoApprovedTools']) {
             final Map byConversation => {
               for (final entry in byConversation.entries)
-                if (_parseToolNames(entry.value) case final tools
-                    when tools.isNotEmpty)
-                  entry.key.toString(): tools,
+                if (ToolGrant.listFromJson(entry.value) case final grants
+                    when grants.isNotEmpty)
+                  entry.key.toString(): grants,
             },
             _ => const {},
           },
+      modelMaxTokens: switch (map['modelMaxTokens']) {
+        final Map byModel => {
+          for (final entry in byModel.entries)
+            entry.key.toString(): ?maxTokensFrom(entry.value),
+        },
+        _ => const {},
+      },
     );
   }
-
-  static List<String> _parseToolNames(dynamic value) =>
-      value is List ? value.whereType<String>().toList() : const [];
 
   static List<McpIntegration> _parseSavedMcpIntegrations(dynamic value) {
     if (value is List) {

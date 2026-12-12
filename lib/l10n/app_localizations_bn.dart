@@ -797,8 +797,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get mcp_tool_round_limit => 'Tool call limit per reply';
 
   @override
-  String get mcp_tool_round_limit_desc =>
-      'How many rounds of tool calls a model can make in one reply. After the last round it has to answer.';
+  String mcp_tool_round_limit_desc(int max) {
+    return 'How many rounds of tool calls a model can make in one reply, up to $max. After the last round it has to answer.';
+  }
 
   @override
   String get show_data_indicator => 'ডেটা নির্দেশক দেখান';
@@ -2418,6 +2419,16 @@ class AppLocalizationsBn extends AppLocalizations {
       'The tool will run without asking, in this conversation or in all of them. You can undo this in the MCP settings.';
 
   @override
+  String tool_approval_server(String server) {
+    return 'From the MCP server $server';
+  }
+
+  @override
+  String tool_always_accept_server_only(String server) {
+    return 'It covers this tool from $server only.';
+  }
+
+  @override
   String get tool_always_accept_this_chat => 'This conversation';
 
   @override
@@ -3437,6 +3448,29 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get default_system_prompt_hint => 'তুমি একজন সহায়ক অ্যাসিস্ট্যান্ট…';
+
+  @override
+  String get max_tokens_model_desc =>
+      'Response limit. This model has its own, and changing it here changes it for the model.';
+
+  @override
+  String get default_max_tokens => 'Default Max Tokens';
+
+  @override
+  String get default_max_tokens_desc =>
+      'The longest reply a model may write, thinking included. A chat or a model can have its own limit.';
+
+  @override
+  String get model_max_tokens_label => 'Max tokens for this model';
+
+  @override
+  String model_max_tokens_hint(int count) {
+    return 'Default ($count)';
+  }
+
+  @override
+  String get model_max_tokens_help =>
+      'Leave empty to use the default. A chat\'s own limit still wins.';
 
   @override
   String background_generation_notice(String title) {

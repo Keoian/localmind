@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:hugeicons/hugeicons.dart';
@@ -6,9 +7,15 @@ import 'package:localmind/l10n/app_localizations.dart';
 import 'package:localmind/core/theme/colors.dart';
 import '../../../../core/providers/app_providers.dart';
 import '../../../conversations/providers/conversation_providers.dart' as conv;
+import '../../data/tools/tool_grant.dart';
 import '../../providers/chat_mcp_providers.dart';
+import '../../providers/chat_notifier.dart';
+import '../../providers/tool_grant_providers.dart';
 import '../../providers/chat_service_providers.dart';
 import 'auto_approved_tools_list.dart';
+import '../../providers/chat_params_providers.dart';
+import '../../providers/model_selection_providers.dart';
+import '../../../settings/data/models/app_settings.dart';
 import 'mcp_warning_notice.dart';
 
 class ChatSettingsSheet extends ConsumerStatefulWidget {
@@ -49,7 +56,8 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
     // Parameters
     final temperature = activeConv?.temperature ?? settings.temperature;
     final topP = activeConv?.topP ?? settings.topP;
-    final maxTokens = activeConv?.maxTokens ?? settings.maxTokens;
+    // The chat's own limit, else the model's, else the app default.
+    final maxTokens = ref.watch(chatParamsProvider.select((p) => p.maxTokens));
 
     final hasOverrides =
         activeConv?.temperature != null ||
@@ -215,7 +223,11 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
           _ParamInput(
             label: l10n.max_tokens,
             value: maxTokens,
-            description: l10n.max_tokens_desc,
+            // With no chat yet, a model that has its own limit shows that
+            // one, and typing here changes it.
+            description: conversationId == null && _selectedModelHasMaxTokens()
+                ? l10n.max_tokens_model_desc
+                : l10n.max_tokens_desc,
             onChanged: (v) => _updateParam(ref, conversationId, maxTokens: v),
             isDark: isDark,
           ),
@@ -233,13 +245,20 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
   ) {
     final theme = ShadTheme.of(context);
     final activeConversationId = ref.watch(conv.activeConversationProvider)?.id;
-    final conversationAutoApprovedTools =
-        ref.watch(
-          settingsProvider.select(
-            (s) => s.conversationAutoApprovedTools[activeConversationId],
-          ),
-        ) ??
-        const <String>[];
+    // A temporary chat has no saved conversation: its choices are held in
+    // memory under the id the chat is running with.
+    final temporaryToolGrants = ref.watch(temporaryChatToolGrantsProvider);
+    final openConversationId =
+        activeConversationId ??
+        ref.read(chatProvider.notifier).openConversationId;
+    final conversationAutoApprovedTools = <ToolGrant>[
+      ...?ref.watch(
+        settingsProvider.select(
+          (s) => s.conversationAutoApprovedTools[openConversationId],
+        ),
+      ),
+      ...?temporaryToolGrants[openConversationId],
+    ];
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: Column(
@@ -282,13 +301,18 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
             AutoApprovedToolsList(
               title: l10n.auto_approved_tools_this_chat,
               tools: conversationAutoApprovedTools,
-              onRemove: (tool) => ref
-                  .read(settingsProvider.notifier)
-                  .setToolAutoApprovedInConversation(
-                    activeConversationId!,
-                    tool,
-                    false,
-                  ),
+              onRemove: (tool) {
+                ref
+                    .read(settingsProvider.notifier)
+                    .setToolAutoApprovedInConversation(
+                      openConversationId!,
+                      tool,
+                      false,
+                    );
+                ref
+                    .read(temporaryChatToolGrantsProvider.notifier)
+                    .setGranted(openConversationId, tool, false);
+              },
             ),
             const SizedBox(height: 16),
           ],
@@ -547,6 +571,16 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
     FocusScope.of(context).unfocus();
   }
 
+  bool _selectedModelHasMaxTokens() {
+    final model = ref.watch(selectedModelProvider);
+    if (model == null) return false;
+    return ref.watch(
+      settingsProvider.select(
+        (s) => s.maxTokensForModel(model.serverId, model.id) != null,
+      ),
+    );
+  }
+
   void _updateParam(
     WidgetRef ref,
     String? conversationId, {
@@ -559,7 +593,16 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
       final notifier = ref.read(settingsProvider.notifier);
       if (temperature != null) notifier.setTemperature(temperature);
       if (topP != null) notifier.setTopP(topP);
-      if (maxTokens != null) notifier.setMaxTokens(maxTokens);
+      if (maxTokens != null) {
+        // Before a chat exists the field shows the limit a new chat would
+        // get, so that is the limit it changes.
+        final model = ref.read(selectedModelProvider);
+        notifier.setMaxTokensInEffect(
+          maxTokens,
+          serverId: model?.serverId,
+          modelId: model?.id,
+        );
+      }
       if (contextLength != null) notifier.setContextLength(contextLength);
       return;
     }
@@ -570,7 +613,7 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
           conversationId,
           temperature: temperature,
           topP: topP,
-          maxTokens: maxTokens,
+          maxTokens: AppSettings.maxTokensFrom(maxTokens),
           contextLength: contextLength,
         );
   }
@@ -727,8 +770,13 @@ class _ParamInput extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         ShadInput(
+          key: const ValueKey('chat_max_tokens'),
           initialValue: value.toString(),
           keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(AppSettings.maxTokensDigits),
+          ],
           onChanged: (v) {
             final val = int.tryParse(v);
             if (val != null) onChanged(val);

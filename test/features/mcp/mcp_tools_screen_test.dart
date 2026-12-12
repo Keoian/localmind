@@ -10,6 +10,7 @@ import 'package:localmind/core/theme/app_theme.dart';
 import 'package:localmind/features/chat/data/tools/calendar_service.dart';
 import 'package:localmind/features/chat/data/tools/location_service.dart';
 import 'package:localmind/features/chat/data/tools/tool_definition.dart';
+import 'package:localmind/features/chat/data/tools/tool_grant.dart';
 import 'package:localmind/features/chat/providers/tooling_providers.dart';
 import 'package:localmind/features/mcp/views/mcp_tools_screen.dart';
 import 'package:localmind/features/settings/data/models/app_settings.dart';
@@ -224,6 +225,29 @@ void main() {
       expect(container.read(settingsProvider).maxToolRounds, 12);
     });
 
+    testWidgets('brings a number above the most allowed down to it', (
+      tester,
+    ) async {
+      final container = await pumpScreen(tester);
+
+      for (final entry in ['101', '6000', '99999999999999999999999']) {
+        await tester.ensureVisible(field);
+        await tester.enterText(field, entry);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+
+        expect(
+          container.read(settingsProvider).maxToolRounds,
+          AppSettings.maxToolRoundsLimit,
+        );
+        expect(shown(tester), '${AppSettings.maxToolRoundsLimit}');
+      }
+      expect(
+        find.textContaining('up to ${AppSettings.maxToolRoundsLimit}'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('keeps the old limit when the entry is not a round count', (
       tester,
     ) async {
@@ -271,27 +295,50 @@ void main() {
     }
 
     final l10n = lookupAppLocalizations(const Locale('en'));
+    const homeSearch = ToolGrant(
+      providerType: ToolProviderType.mcp,
+      toolName: 'search',
+      serverLabel: 'Home',
+      serverUrl: 'http://home.test/mcp',
+    );
+    const workSearch = ToolGrant(
+      providerType: ToolProviderType.mcp,
+      toolName: 'search',
+      serverLabel: 'Work',
+      serverUrl: 'http://work.test/mcp',
+    );
+    const webFetch = ToolGrant(
+      providerType: ToolProviderType.builtIn,
+      toolName: 'web.fetch',
+    );
 
     testWidgets('are listed and can be made to ask again', (tester) async {
       final container = await pumpScreen(
         tester,
         AppSettings(
           mcpEnabled: true,
-          autoApprovedTools: const ['web.search', 'web.fetch'],
+          autoApprovedTools: const [homeSearch, workSearch, webFetch],
         ),
       );
       expect(find.text(l10n.auto_approved_tools_all_chats), findsOneWidget);
-      expect(find.text('web.search'), findsOneWidget);
+      // Two servers' tools of one name are told apart by their server.
+      expect(find.text('search'), findsNWidgets(2));
+      expect(find.text(l10n.tool_approval_server('Home')), findsOneWidget);
+      expect(find.text(l10n.tool_approval_server('Work')), findsOneWidget);
 
       final remove = find.byKey(
-        const ValueKey('auto_approved_tool_remove_web.search'),
+        ValueKey('auto_approved_tool_remove_${homeSearch.id}'),
       );
       await tester.ensureVisible(remove);
       await tester.tap(remove);
       await tester.pumpAndSettle();
 
-      expect(container.read(settingsProvider).autoApprovedTools, ['web.fetch']);
-      expect(find.text('web.search'), findsNothing);
+      expect(container.read(settingsProvider).autoApprovedTools, [
+        workSearch,
+        webFetch,
+      ]);
+      expect(find.text(l10n.tool_approval_server('Home')), findsNothing);
+      expect(find.text('search'), findsOneWidget);
     });
 
     testWidgets('the list is hidden when there are none', (tester) async {

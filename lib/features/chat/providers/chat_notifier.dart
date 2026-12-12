@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -41,6 +42,7 @@ import '../data/title_generation_service.dart';
 import '../data/tools/tool_definition.dart';
 import '../data/tools/tool_event.dart';
 import '../data/tools/tool_execution_loop.dart';
+import '../data/tools/tool_grant.dart';
 import '../data/tools/adapters/tool_transport_adapter.dart' show ParsedToolCall;
 import '../utils/attachment_helpers.dart';
 import '../utils/image_readout_messages.dart';
@@ -54,6 +56,7 @@ import 'picture_tag_providers.dart';
 import 'image_reading_providers.dart';
 import 'message_selection_provider.dart';
 import 'model_selection_providers.dart';
+import 'tool_grant_providers.dart';
 import 'tooling_providers.dart';
 import 'library_in_chat_provider.dart';
 import 'turn_instruction_provider.dart';
@@ -63,6 +66,9 @@ import '../../tts/providers/tts_providers.dart';
 import '../../stt/providers/stt_providers.dart' as stt;
 import '../../voice_mode/providers/voice_mode_provider.dart';
 
+/// One request to run a tool, waiting for the user's answer. The dialog that
+/// asks holds on to the request it opened for and answers that one, so an
+/// answer can never land on a later request.
 class PendingToolApproval {
   final ParsedToolCall toolCall;
   final Completer<bool> completer;
@@ -74,12 +80,25 @@ class PendingToolApproval {
   /// conversation must not be written to disk.
   final bool persisted;
 
+  /// What "Always accept" would grant: this tool from this provider and
+  /// server. Null when no provider has the tool, so there is nothing to
+  /// grant.
+  final ToolGrant? grant;
+
   PendingToolApproval({
     required this.toolCall,
     required this.completer,
     required this.conversationId,
     this.persisted = true,
+    this.grant,
   });
+
+  /// Whether the request is still waiting. It stops waiting when it is
+  /// answered, times out, or its reply is stopped.
+  bool get isOpen => !completer.isCompleted;
+
+  /// Completes when the request stops waiting.
+  Future<void> get closed => completer.future;
 }
 
 bool shouldIncludeMessageInChatContext(Message message) {
@@ -159,9 +178,11 @@ class ChatNotifier extends Notifier<ChatState> {
   MessageSaveService? _saveService;
   PendingToolApproval? _pendingToolApproval;
 
-  /// "Always accept" choices made for one temporary chat. They live only in
-  /// memory, like the chat.
-  final _temporaryChatAutoApprovedTools = <String, Set<String>>{};
+  /// How long a tool call waits for the user's answer before it is
+  /// rejected.
+  @visibleForTesting
+  Duration toolApprovalTimeout = const Duration(seconds: 60);
+
   final Set<String> _titleGenerationsInFlight = <String>{};
   final Map<String, Future<void>> _titleGenerationFutures =
       <String, Future<void>>{};
@@ -518,47 +539,68 @@ class ChatNotifier extends Notifier<ChatState> {
     }
   }
 
-  void approveTool(bool approved) {
-    final pending = _pendingToolApproval;
-    if (pending != null && !pending.completer.isCompleted) {
-      pending.completer.complete(approved);
+  /// Answers [request]. Does nothing when it is no longer waiting, for
+  /// example because it timed out while its dialog was still on screen.
+  void approveTool(PendingToolApproval request, bool approved) {
+    if (request.isOpen) request.completer.complete(approved);
+  }
+
+  /// Approves [request] and stops asking for its tool: in every conversation
+  /// when [everywhere] is true, otherwise in the conversation that asked.
+  ///
+  /// Nothing is granted when the request is no longer waiting, or when no
+  /// provider has the tool.
+  void approveToolAlways(
+    PendingToolApproval request, {
+    required bool everywhere,
+  }) {
+    final grant = request.grant;
+    if (!request.isOpen) return;
+    if (grant != null) {
+      final settings = ref.read(settingsProvider.notifier);
+      if (everywhere) {
+        settings.setToolAutoApproved(grant, true);
+      } else if (request.persisted) {
+        settings.setToolAutoApprovedInConversation(
+          request.conversationId,
+          grant,
+          true,
+        );
+      } else {
+        ref
+            .read(temporaryChatToolGrantsProvider.notifier)
+            .setGranted(request.conversationId, grant, true);
+      }
+    }
+    request.completer.complete(true);
+  }
+
+  /// Ends the temporary chat, if there is one, along with the "Always
+  /// accept" choices made in it.
+  void _forgetTemporaryChat() {
+    final ended = _ephemeralConversationId;
+    _ephemeralConversationId = null;
+    if (ended != null) {
+      ref.read(temporaryChatToolGrantsProvider.notifier).forget(ended);
     }
   }
 
-  /// Approves the pending tool call and stops asking for that tool: in every
-  /// conversation when [everywhere] is true, otherwise in the conversation
-  /// that asked.
-  void approveToolAlways({required bool everywhere}) {
-    final pending = _pendingToolApproval;
-    if (pending == null || pending.completer.isCompleted) return;
-    final tool = pending.toolCall.name;
-    final settings = ref.read(settingsProvider.notifier);
-    if (everywhere) {
-      settings.setToolAutoApproved(tool, true);
-    } else if (pending.persisted) {
-      settings.setToolAutoApprovedInConversation(
-        pending.conversationId,
-        tool,
-        true,
-      );
-    } else {
-      _temporaryChatAutoApprovedTools
-          .putIfAbsent(pending.conversationId, () => {})
-          .add(tool);
-    }
-    pending.completer.complete(true);
-  }
+  /// The id of the chat on screen, also when it is a temporary chat that is
+  /// never saved.
+  String? get openConversationId => _activeConversationId;
 
-  /// Whether the user chose "Always accept" for [tool], for every
-  /// conversation or for [conversationId].
-  bool _isToolAutoApproved(String conversationId, String tool) {
+  /// Whether the user chose "Always accept" for the tool [grant] names, for
+  /// every conversation or for [conversationId].
+  bool _isToolAutoApproved(String conversationId, ToolGrant grant) {
     final settings = ref.read(settingsProvider);
-    return settings.autoApprovedTools.contains(tool) ||
+    return settings.autoApprovedTools.contains(grant) ||
         (settings.conversationAutoApprovedTools[conversationId]?.contains(
-              tool,
+              grant,
             ) ??
             false) ||
-        (_temporaryChatAutoApprovedTools[conversationId]?.contains(tool) ??
+        (ref
+                .read(temporaryChatToolGrantsProvider)[conversationId]
+                ?.contains(grant) ??
             false);
   }
 
@@ -779,7 +821,7 @@ class ChatNotifier extends Notifier<ChatState> {
     if (!ref.mounted) return;
 
     _currentConversationId = null;
-    _ephemeralConversationId = null;
+    _forgetTemporaryChat();
     _pendingTemporaryChat = false;
     ref.read(smartReplyServiceProvider).reset();
     state = const ChatState();
@@ -893,7 +935,7 @@ class ChatNotifier extends Notifier<ChatState> {
       if (!session.persisted || session.isImageGeneration || latest == null) {
         continue;
       }
-      _saveService?.enqueue(latest);
+      enqueueCheckpoint(latest);
       session.updateSavedMetrics(latest);
       session.resetCheckpointMetrics();
     }
@@ -1616,7 +1658,7 @@ class ChatNotifier extends Notifier<ChatState> {
                         session.shouldCheckpointSave(
                           streamingAssistantMessage,
                         )) {
-                      _saveService?.enqueue(streamingAssistantMessage);
+                      enqueueCheckpoint(streamingAssistantMessage);
                       session.updateSavedMetrics(streamingAssistantMessage);
                       session.resetCheckpointMetrics();
                     }
@@ -1641,7 +1683,7 @@ class ChatNotifier extends Notifier<ChatState> {
                         session.shouldCheckpointSave(
                           streamingAssistantMessage,
                         )) {
-                      _saveService?.enqueue(streamingAssistantMessage);
+                      enqueueCheckpoint(streamingAssistantMessage);
                       session.updateSavedMetrics(streamingAssistantMessage);
                       session.resetCheckpointMetrics();
                     }
@@ -2274,14 +2316,25 @@ class ChatNotifier extends Notifier<ChatState> {
       return null;
     }
 
-    final messages = timeline ?? state.messages;
-    final assistantCount = messages
-        .where((m) => m.role == MessageRole.assistant)
-        .length;
-    if (assistantCount != 1) return null;
+    if (!hasOneAnswer(timeline ?? state.messages)) return null;
 
     return _generateAndApplyTitle(convId);
   }
+
+  /// Whether [messages] hold exactly one answer from the model, which is
+  /// when a chat gets its title. A turn that called tools is a step towards
+  /// an answer and is not counted: a first reply that used tools has
+  /// several assistant messages and is still one answer.
+  @visibleForTesting
+  static bool hasOneAnswer(List<Message> messages) =>
+      messages
+          .where(
+            (m) =>
+                m.role == MessageRole.assistant &&
+                (m.toolCalls?.isEmpty ?? true),
+          )
+          .length ==
+      1;
 
   Future<void> _generateAndApplyTitle(String conversationId) {
     if (!_titleGenerationsInFlight.add(conversationId)) {
@@ -2794,6 +2847,25 @@ class ChatNotifier extends Notifier<ChatState> {
     );
   }
 
+  /// [value] as JSON with the keys of every object in order, so two maps
+  /// with the same entries give the same text.
+  static String _canonicalJson(Object? value) {
+    Object? ordered(Object? node) => switch (node) {
+      final Map map => {
+        for (final key
+            in map.keys.map((key) => key.toString()).toList()..sort())
+          key: ordered(map[key]),
+      },
+      final List list => [for (final item in list) ordered(item)],
+      _ => node,
+    };
+    try {
+      return jsonEncode(ordered(value));
+    } catch (_) {
+      return value.toString();
+    }
+  }
+
   Future<Message?> _finishToolTurn(
     GenerationSession session,
     Message assistant,
@@ -2804,15 +2876,29 @@ class ChatNotifier extends Notifier<ChatState> {
   ) async {
     try {
       // LM Studio can report the same call more than once, including a
-      // completed event with the output already attached.
-      final callsByName = {for (final call in calls) call.tool: call};
+      // completed event with the output already attached. Those reports
+      // name the same tool with the same arguments, and the last one
+      // stands. Calls to one tool with different arguments are separate
+      // calls, and each of them runs.
+      final distinctCalls = <String, ToolCallData>{};
+      for (final call in calls) {
+        distinctCalls['${call.tool}\n${_canonicalJson(call.arguments)}'] = call;
+      }
       final events = <ToolEvent>[];
       final clientCalls = <ParsedToolCall>[];
-      for (final call in callsByName.values) {
+      final callsPerTool = <String, int>{};
+      for (final call in distinctCalls.values) {
         if (call.output == null) {
+          // The id tells the calls of one turn apart in their events and
+          // in the results sent back to the model.
+          final nth = callsPerTool.update(
+            call.tool,
+            (count) => count + 1,
+            ifAbsent: () => 1,
+          );
           clientCalls.add(
             ParsedToolCall(
-              id: call.tool,
+              id: nth == 1 ? call.tool : '${call.tool}_$nth',
               name: call.tool,
               arguments: call.arguments,
             ),
@@ -2848,9 +2934,11 @@ class ChatNotifier extends Notifier<ChatState> {
               state = state.copyWith(streamingMessage: live);
             }
           },
-          onRequestApproval: (call) async {
+          onRequestApproval: (call, tool) async {
             if (!ref.mounted || session.cancelled) return false;
-            if (_isToolAutoApproved(session.conversationId, call.name)) {
+            final grant = tool == null ? null : ToolGrant.forTool(tool);
+            if (grant != null &&
+                _isToolAutoApproved(session.conversationId, grant)) {
               return true;
             }
             final approval = PendingToolApproval(
@@ -2858,12 +2946,13 @@ class ChatNotifier extends Notifier<ChatState> {
               completer: Completer<bool>(),
               conversationId: session.conversationId,
               persisted: session.persisted,
+              grant: grant,
             );
             _pendingToolApproval = approval;
             state = state.copyWith(pendingToolApproval: approval);
             try {
               return await approval.completer.future.timeout(
-                const Duration(seconds: 60),
+                toolApprovalTimeout,
                 onTimeout: () => false,
               );
             } finally {
@@ -3047,6 +3136,32 @@ class ChatNotifier extends Notifier<ChatState> {
     );
   }
 
+  /// Told to the model, in the request only, with the last tool result of a
+  /// reply that has used its tool rounds.
+  static const toolLimitNote =
+      '[The tool call limit for this reply has been reached, so no more tools '
+      'can be called. Answer now with the results so far, and say what is '
+      'left undone.]';
+
+  /// [messages] with [toolLimitNote] added to the last tool result. A tool
+  /// result is the one place every chat template accepts it: some reject a
+  /// system message after the first, and a user message would read as the
+  /// user speaking.
+  List<Message> _withToolLimitNote(List<Message> messages) {
+    final index = messages.lastIndexWhere((m) => m.role == MessageRole.tool);
+    if (index < 0) return messages;
+    final result = messages[index];
+    return [
+      ...messages.take(index),
+      result.copyWith(
+        content: result.content.isEmpty
+            ? toolLimitNote
+            : '${result.content}\n\n$toolLimitNote',
+      ),
+      ...messages.skip(index + 1),
+    ];
+  }
+
   Future<void> _runAssistantStream(
     GenerationSession session,
     Message assistantMessage,
@@ -3112,6 +3227,10 @@ class ChatNotifier extends Notifier<ChatState> {
 
       final tools = await _toolsForTurn(toolsEnabled);
       final collectedToolCalls = <ToolCallData>[];
+      // Without a word about why the tools are gone, a model that still
+      // wants one writes the call out as text.
+      final toolLimitReached =
+          isToolFollowup && mcpConfig.enabled && !toolsEnabled;
 
       bool stateNeedsUpdate = false;
       bool streamHadError = false;
@@ -3124,7 +3243,10 @@ class ChatNotifier extends Notifier<ChatState> {
         }
       }
 
-      final requestMessages = await _readImagesIfNeeded(server, messagesForApi);
+      final requestMessages = await _readImagesIfNeeded(
+        server,
+        toolLimitReached ? _withToolLimitNote(messagesForApi) : messagesForApi,
+      );
       if (!ref.mounted || session.cancelled) return;
 
       session.uiUpdateTimer = Timer.periodic(const Duration(milliseconds: 80), (
@@ -3176,7 +3298,7 @@ class ChatNotifier extends Notifier<ChatState> {
                   session.chunkCount++;
                   if (session.persisted &&
                       session.shouldCheckpointSave(streamingAssistantMessage)) {
-                    _saveService?.enqueue(streamingAssistantMessage);
+                    enqueueCheckpoint(streamingAssistantMessage);
                     session.updateSavedMetrics(streamingAssistantMessage);
                     session.resetCheckpointMetrics();
                   }
@@ -3196,7 +3318,7 @@ class ChatNotifier extends Notifier<ChatState> {
                   session.chunkCount++;
                   if (session.persisted &&
                       session.shouldCheckpointSave(streamingAssistantMessage)) {
-                    _saveService?.enqueue(streamingAssistantMessage);
+                    enqueueCheckpoint(streamingAssistantMessage);
                     session.updateSavedMetrics(streamingAssistantMessage);
                     session.resetCheckpointMetrics();
                   }
@@ -3654,7 +3776,7 @@ class ChatNotifier extends Notifier<ChatState> {
         );
 
     _currentConversationId = conversation.id;
-    _ephemeralConversationId = null;
+    _forgetTemporaryChat();
     state = state.copyWith(isTemporary: false);
     ref
         .read(conv.activeConversationIdProvider.notifier)
@@ -3730,8 +3852,25 @@ class ChatNotifier extends Notifier<ChatState> {
     if (!ref.mounted) return;
     if (persist == false) return;
     if (persist == null && _isInMemoryChat) return;
+    // A checkpoint of this message may still be waiting in the queue. If it
+    // were written after this save, the older copy would replace the newer
+    // one, and a finished reply would lose its end.
+    await flushCheckpoints();
+    if (!ref.mounted) return;
     await persistMessage(message);
   }
+
+  /// Queues a copy of a reply that is still being written, to be saved in
+  /// the background. Overridden in tests.
+  @protected
+  @visibleForTesting
+  void enqueueCheckpoint(Message message) => _saveService?.enqueue(message);
+
+  /// Writes the queued checkpoints now and waits for them. Overridden in
+  /// tests.
+  @protected
+  @visibleForTesting
+  Future<void> flushCheckpoints() async => _saveService?.flush();
 
   /// Reads a conversation's messages from ObjectBox. Overridden in tests.
   @protected
@@ -3837,7 +3976,7 @@ class ChatNotifier extends Notifier<ChatState> {
       unawaited(GeneratedImageFiles.prune(db.messageBox, paths));
     }
     _currentConversationId = null;
-    _ephemeralConversationId = null;
+    _forgetTemporaryChat();
     _pendingTemporaryChat = false;
     state = const ChatState();
     ref
