@@ -790,7 +790,10 @@ class DefaultMaxTokensSetting extends StatelessWidget
             initialValue: entry,
             autofocus: true,
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(AppSettings.maxTokensDigits),
+            ],
             decoration: const InputDecoration(border: OutlineInputBorder()),
             onChanged: (text) => entry = text,
             onFieldSubmitted: (text) => Navigator.of(ctx).pop(text),
@@ -810,8 +813,10 @@ class DefaultMaxTokensSetting extends StatelessWidget
     );
 
     // An entry that is not a limit (empty, zero) leaves the value alone.
-    final maxTokens = int.tryParse(result?.trim() ?? '');
-    if (maxTokens == null || maxTokens < 1 || maxTokens == value) return;
+    final maxTokens = AppSettings.maxTokensFrom(
+      int.tryParse(result?.trim() ?? ''),
+    );
+    if (maxTokens == null || maxTokens == value) return;
     onChanged(maxTokens);
   }
 

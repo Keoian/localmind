@@ -73,6 +73,112 @@ void main() {
       notifier.setModelMaxTokens('server', 'small', 0);
       expect(settings().modelMaxTokens, isEmpty);
     });
+
+    test('a limit above the most the app accepts is brought down', () {
+      final notifier = container.read(settingsProvider.notifier);
+      AppSettings settings() => container.read(settingsProvider);
+
+      notifier.setModelMaxTokens('server', 'qwen', 999999999999);
+      notifier.setMaxTokens(999999999999);
+
+      expect(
+        settings().maxTokensForModel('server', 'qwen'),
+        AppSettings.maxTokensLimit,
+      );
+      expect(settings().maxTokens, AppSettings.maxTokensLimit);
+    });
+
+    test('a default that is not a limit is ignored', () {
+      final notifier = container.read(settingsProvider.notifier);
+      notifier.setMaxTokens(4096);
+
+      notifier.setMaxTokens(0);
+      notifier.setMaxTokens(-5);
+
+      expect(container.read(settingsProvider).maxTokens, 4096);
+    });
+  });
+
+  group('SettingsNotifier.setMaxTokensInEffect', () {
+    late ProviderContainer container;
+    late SettingsNotifier notifier;
+    AppSettings settings() => container.read(settingsProvider);
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+      notifier = container.read(settingsProvider.notifier)..setMaxTokens(4096);
+    });
+
+    test("changes the model's limit when the model has one", () {
+      notifier.setModelMaxTokens('server', 'qwen', 8192);
+
+      notifier.setMaxTokensInEffect(1000, serverId: 'server', modelId: 'qwen');
+
+      // The limit a new chat with this model gets is the one that changed.
+      expect(settings().maxTokensForModel('server', 'qwen'), 1000);
+      expect(settings().maxTokens, 4096);
+    });
+
+    test('changes the default for a model without a limit', () {
+      notifier.setModelMaxTokens('server', 'qwen', 8192);
+
+      notifier.setMaxTokensInEffect(1000, serverId: 'server', modelId: 'small');
+      expect(settings().maxTokens, 1000);
+      expect(settings().modelMaxTokens, {
+        AppSettings.modelKey('server', 'qwen'): 8192,
+      });
+
+      notifier.setMaxTokensInEffect(2000);
+      expect(settings().maxTokens, 2000);
+    });
+
+    test("never removes the model's limit", () {
+      notifier.setModelMaxTokens('server', 'qwen', 8192);
+
+      notifier.setMaxTokensInEffect(0, serverId: 'server', modelId: 'qwen');
+
+      expect(settings().maxTokensForModel('server', 'qwen'), 8192);
+    });
+  });
+
+  group('AppSettings.maxTokensFrom', () {
+    test('keeps a limit, caps a large one and rejects the rest', () {
+      expect(AppSettings.maxTokensFrom(8192), 8192);
+      expect(AppSettings.maxTokensFrom(8192.0), 8192);
+      expect(
+        AppSettings.maxTokensFrom(AppSettings.maxTokensLimit + 1),
+        AppSettings.maxTokensLimit,
+      );
+      for (final value in <Object?>[null, 0, -1, 'many']) {
+        expect(AppSettings.maxTokensFrom(value), isNull, reason: '$value');
+      }
+    });
+
+    test('saved limits above the cap are brought down', () {
+      final restored = AppSettings.fromMap({
+        'maxTokens': 999999999999,
+        'modelMaxTokens': {'server::qwen': 999999999999},
+      });
+
+      expect(restored.maxTokens, AppSettings.maxTokensLimit);
+      expect(
+        restored.maxTokensForModel('server', 'qwen'),
+        AppSettings.maxTokensLimit,
+      );
+      expect(AppSettings.fromMap({'maxTokens': 0}).maxTokens, 2048);
+    });
+
+    test('the fields take as many digits as the cap has', () {
+      expect(
+        '${AppSettings.maxTokensLimit}'.length,
+        AppSettings.maxTokensDigits,
+      );
+    });
   });
 
   group('chatParamsProvider reply limit', () {
@@ -199,6 +305,18 @@ void main() {
       }
 
       expect(saved, isEmpty);
+    });
+
+    testWidgets('a number too long is cut to what the app accepts', (
+      tester,
+    ) async {
+      final saved = await pump(tester);
+
+      await edit(tester, '99999999999999999999999');
+      await tester.tap(find.text(l10n.save));
+      await tester.pumpAndSettle();
+
+      expect(saved, [AppSettings.maxTokensLimit]);
     });
   });
 }

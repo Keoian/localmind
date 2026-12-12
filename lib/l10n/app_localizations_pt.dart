@@ -3461,6 +3461,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String get default_system_prompt_hint => 'Você é um assistente prestativo…';
 
   @override
+  String get max_tokens_model_desc =>
+      'Response limit. This model has its own, and changing it here changes it for the model.';
+
+  @override
   String get default_max_tokens => 'Default Max Tokens';
 
   @override

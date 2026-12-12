@@ -3776,6 +3776,10 @@
   "default_system_prompt": "Default system prompt",
   "default_system_prompt_desc": "Used for chats that have no persona and no chat-specific system prompt.",
   "default_system_prompt_hint": "You are a helpful assistant…",
+  "max_tokens_model_desc": "Response limit. This model has its own, and changing it here changes it for the model.",
+  "@max_tokens_model_desc": {
+    "description": "Shown under Max Tokens in the chat parameters of a chat that does not exist yet, when the selected model has its own reply limit"
+  },
   "default_max_tokens": "Default Max Tokens",
   "@default_max_tokens": {
     "description": "Label of the number field for the default reply limit in tokens"

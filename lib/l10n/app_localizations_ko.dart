@@ -3341,6 +3341,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get default_system_prompt_hint => '당신은 도움이 되는 어시스턴트입니다…';
 
   @override
+  String get max_tokens_model_desc =>
+      'Response limit. This model has its own, and changing it here changes it for the model.';
+
+  @override
   String get default_max_tokens => 'Default Max Tokens';
 
   @override

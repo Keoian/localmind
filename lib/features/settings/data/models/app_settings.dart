@@ -149,6 +149,21 @@ class AppSettings {
   int? maxTokensForModel(String serverId, String modelId) =>
       modelMaxTokens[modelKey(serverId, modelId)];
 
+  /// The largest reply limit the app accepts. No model writes this much in
+  /// one reply; it keeps a mistyped number from reaching the server.
+  static const maxTokensLimit = 1000000;
+
+  /// The digits a reply limit can have, for the fields that take one.
+  static const maxTokensDigits = 7;
+
+  /// [value] as a reply limit the app accepts: at most [maxTokensLimit], or
+  /// null when it is not a limit at all.
+  static int? maxTokensFrom(Object? value) => switch (value) {
+    final num limit when limit >= 1 =>
+      limit > maxTokensLimit ? maxTokensLimit : limit.toInt(),
+    _ => null,
+  };
+
   AppSettings({
     this.temperature = 0.7,
     this.topP = 0.9,
@@ -489,7 +504,7 @@ class AppSettings {
     return AppSettings(
       temperature: map['temperature']?.toDouble() ?? 0.7,
       topP: map['topP']?.toDouble() ?? 0.9,
-      maxTokens: map['maxTokens']?.toInt() ?? 2048,
+      maxTokens: maxTokensFrom(map['maxTokens']) ?? 2048,
       contextLength: map['contextLength']?.toInt() ?? 4096,
       // Settings saved before this flag existed: only a non-default value
       // can be a deliberate choice, so 4096 migrates to server-default mode.
@@ -583,8 +598,7 @@ class AppSettings {
       modelMaxTokens: switch (map['modelMaxTokens']) {
         final Map byModel => {
           for (final entry in byModel.entries)
-            if (entry.value case final num limit when limit >= 1)
-              entry.key.toString(): limit.toInt(),
+            entry.key.toString(): ?maxTokensFrom(entry.value),
         },
         _ => const {},
       },

@@ -3439,6 +3439,10 @@ class AppLocalizationsBn extends AppLocalizations {
   String get default_system_prompt_hint => 'তুমি একজন সহায়ক অ্যাসিস্ট্যান্ট…';
 
   @override
+  String get max_tokens_model_desc =>
+      'Response limit. This model has its own, and changing it here changes it for the model.';
+
+  @override
   String get default_max_tokens => 'Default Max Tokens';
 
   @override

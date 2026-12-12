@@ -16,6 +16,7 @@ import 'package:localmind/features/models/providers/model_picker_providers.dart'
 import 'package:localmind/features/models/utils/model_instance_utils.dart';
 import 'package:localmind/features/models/utils/model_sort_utils.dart';
 import 'package:localmind/features/servers/providers/server_providers.dart';
+import 'package:localmind/features/settings/data/models/app_settings.dart';
 import 'package:localmind/l10n/app_localizations.dart';
 import 'model_tile.dart';
 
@@ -195,7 +196,15 @@ class _ModelListState extends ConsumerState<ModelList> {
                     initialValue: maxTokensEntry,
                     onChanged: (text) => maxTokensEntry = text,
                     keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    // The length limit keeps the entry a number the app
+                    // can read: one too long to parse would count as empty
+                    // and remove the model's limit.
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(
+                        AppSettings.maxTokensDigits,
+                      ),
+                    ],
                     decoration: InputDecoration(
                       labelText: l10n.model_max_tokens_label,
                       hintText: l10n.model_max_tokens_hint(settings.maxTokens),

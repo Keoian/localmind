@@ -6309,6 +6309,12 @@ abstract class AppLocalizations {
   /// **'You are a helpful assistant…'**
   String get default_system_prompt_hint;
 
+  /// Shown under Max Tokens in the chat parameters of a chat that does not exist yet, when the selected model has its own reply limit
+  ///
+  /// In en, this message translates to:
+  /// **'Response limit. This model has its own, and changing it here changes it for the model.'**
+  String get max_tokens_model_desc;
+
   /// Label of the number field for the default reply limit in tokens
   ///
   /// In en, this message translates to:

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:hugeicons/hugeicons.dart';
@@ -9,6 +10,8 @@ import '../../../conversations/providers/conversation_providers.dart' as conv;
 import '../../providers/chat_mcp_providers.dart';
 import '../../providers/chat_params_providers.dart';
 import '../../providers/chat_service_providers.dart';
+import '../../providers/model_selection_providers.dart';
+import '../../../settings/data/models/app_settings.dart';
 import 'auto_approved_tools_list.dart';
 import 'mcp_warning_notice.dart';
 
@@ -217,7 +220,11 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
           _ParamInput(
             label: l10n.max_tokens,
             value: maxTokens,
-            description: l10n.max_tokens_desc,
+            // With no chat yet, a model that has its own limit shows that
+            // one, and typing here changes it.
+            description: conversationId == null && _selectedModelHasMaxTokens()
+                ? l10n.max_tokens_model_desc
+                : l10n.max_tokens_desc,
             onChanged: (v) => _updateParam(ref, conversationId, maxTokens: v),
             isDark: isDark,
           ),
@@ -549,6 +556,16 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
     FocusScope.of(context).unfocus();
   }
 
+  bool _selectedModelHasMaxTokens() {
+    final model = ref.watch(selectedModelProvider);
+    if (model == null) return false;
+    return ref.watch(
+      settingsProvider.select(
+        (s) => s.maxTokensForModel(model.serverId, model.id) != null,
+      ),
+    );
+  }
+
   void _updateParam(
     WidgetRef ref,
     String? conversationId, {
@@ -561,7 +578,16 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
       final notifier = ref.read(settingsProvider.notifier);
       if (temperature != null) notifier.setTemperature(temperature);
       if (topP != null) notifier.setTopP(topP);
-      if (maxTokens != null) notifier.setMaxTokens(maxTokens);
+      if (maxTokens != null) {
+        // Before a chat exists the field shows the limit a new chat would
+        // get, so that is the limit it changes.
+        final model = ref.read(selectedModelProvider);
+        notifier.setMaxTokensInEffect(
+          maxTokens,
+          serverId: model?.serverId,
+          modelId: model?.id,
+        );
+      }
       if (contextLength != null) notifier.setContextLength(contextLength);
       return;
     }
@@ -572,7 +598,7 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
           conversationId,
           temperature: temperature,
           topP: topP,
-          maxTokens: maxTokens,
+          maxTokens: AppSettings.maxTokensFrom(maxTokens),
           contextLength: contextLength,
         );
   }
@@ -729,8 +755,13 @@ class _ParamInput extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         ShadInput(
+          key: const ValueKey('chat_max_tokens'),
           initialValue: value.toString(),
           keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(AppSettings.maxTokensDigits),
+          ],
           onChanged: (v) {
             final val = int.tryParse(v);
             if (val != null) onChanged(val);
