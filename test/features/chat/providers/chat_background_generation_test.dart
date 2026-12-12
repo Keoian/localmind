@@ -11,6 +11,7 @@ import 'package:localmind/features/chat/data/chat_service.dart';
 import 'package:localmind/features/chat/data/models/chat_parameters.dart';
 import 'package:localmind/features/chat/data/models/message.dart' show Message;
 import 'package:localmind/features/chat/data/tools/tool_definition.dart';
+import 'package:localmind/features/chat/data/tools/tool_event.dart';
 import 'package:localmind/features/chat/data/tools/tool_registry.dart';
 import 'package:localmind/features/chat/providers/chat_mcp_providers.dart';
 import 'package:localmind/features/chat/providers/chat_notifier.dart';
@@ -301,6 +302,115 @@ void main() {
         container.read(conv.conversationsProvider.notifier)
             as _FakeConversationsNotifier;
     expect(conversations.countedPrompts, [_conversationA.id]);
+  });
+
+  /// Ends the current reply with a call to [tool], which must run without
+  /// an approval prompt.
+  Future<void> callWithoutPrompt(String tool) async {
+    final ranBefore = mcpTools.executed.length;
+    chatService.emitToolResult(tool, null);
+    await chatService.finish();
+    await _pump();
+    expect(container.read(chatProvider).pendingToolApproval, isNull);
+    expect(mcpTools.executed, hasLength(ranBefore + 1));
+    expect(mcpTools.executed.last, tool);
+  }
+
+  Future<void> answerAndFinish() async {
+    chatService.emit('Done.');
+    await chatService.finish();
+    await _pump();
+  }
+
+  test('a tool call shows on the reply while it waits and runs', () async {
+    mcpTools.enabled = true;
+    await notifier.loadConversation(_conversationA);
+    container.read(chatMcpConfigProvider.notifier).setEnabled(true);
+    await notifier.sendMessage('Look it up.');
+
+    chatService.emit('Let me look.');
+    chatService.emitToolResult('lookup', null);
+    await chatService.finish();
+    await _pump();
+
+    // Waiting for approval: the reply already carries the call.
+    final waiting = container.read(chatProvider).streamingMessage!;
+    expect(waiting.content, 'Let me look.');
+    expect(waiting.toolEvents!.map((e) => e.toolName).toSet(), {'lookup'});
+    expect(waiting.toolEvents!.last.status, ToolEventStatus.requested);
+
+    notifier.approveTool(true);
+    await _pump();
+    await answerAndFinish();
+
+    final turns = container.read(chatProvider).messages;
+    final callTurn = turns.firstWhere((m) => m.toolCalls != null);
+    expect(callTurn.toolEvents!.last.status, ToolEventStatus.completed);
+    expect(turns.last.content, 'Done.');
+  });
+
+  test('always accept in one conversation stops asking there only', () async {
+    mcpTools
+      ..enabled = true
+      ..toolNames = ['lookup', 'fetch'];
+    await notifier.loadConversation(_conversationA);
+    container.read(chatMcpConfigProvider.notifier).setEnabled(true);
+    await notifier.sendMessage('Look it up twice, then fetch.');
+
+    chatService.emitToolResult('lookup', null);
+    await chatService.finish();
+    await _pump();
+    expect(container.read(chatProvider).pendingToolApproval, isNotNull);
+    notifier.approveToolAlways(everywhere: false);
+    await _pump();
+    expect(mcpTools.executed, ['lookup']);
+    expect(container.read(settingsProvider).conversationAutoApprovedTools, {
+      _conversationA.id: ['lookup'],
+    });
+    expect(container.read(settingsProvider).autoApprovedTools, isEmpty);
+
+    // The same tool runs without a prompt; another tool still asks.
+    await callWithoutPrompt('lookup');
+    await callAndApprove('fetch');
+    await answerAndFinish();
+
+    // Another conversation still asks for it.
+    await notifier.loadConversation(_conversationB);
+    container.read(chatMcpConfigProvider.notifier).setEnabled(true);
+    await notifier.sendMessage('Look it up.');
+    await callAndApprove('lookup');
+    await answerAndFinish();
+  });
+
+  test('always accept everywhere stops asking in every conversation', () async {
+    mcpTools.enabled = true;
+    await notifier.loadConversation(_conversationA);
+    container.read(chatMcpConfigProvider.notifier).setEnabled(true);
+    await notifier.sendMessage('Look it up.');
+
+    chatService.emitToolResult('lookup', null);
+    await chatService.finish();
+    await _pump();
+    notifier.approveToolAlways(everywhere: true);
+    await _pump();
+    expect(mcpTools.executed, ['lookup']);
+    expect(container.read(settingsProvider).autoApprovedTools, ['lookup']);
+    await callWithoutPrompt('lookup');
+    await answerAndFinish();
+
+    await notifier.loadConversation(_conversationB);
+    container.read(chatMcpConfigProvider.notifier).setEnabled(true);
+    await notifier.sendMessage('Look it up.');
+    await callWithoutPrompt('lookup');
+    await answerAndFinish();
+
+    // Asking again is one setting away.
+    container
+        .read(settingsProvider.notifier)
+        .setToolAutoApproved('lookup', false);
+    await notifier.sendMessage('Once more.');
+    await callAndApprove('lookup');
+    await answerAndFinish();
   });
 
   // The default limit, then limits the user set on the MCP page.
