@@ -68,16 +68,25 @@ final smartRepliesProvider = FutureProvider<List<String>>((ref) async {
   final modelId = target.effectiveModelId;
 
   if (server != null && chatService != null && modelId != null) {
+    // Ask with the chat exactly as its next message would send it, so the
+    // server continues the prompt it already holds instead of reading the
+    // whole chat again.
+    final prefix = await chatNotifier.nextTurnPrefix(
+      contextLength: chatParams.contextLength,
+    );
+    if (!ref.mounted) return [];
+    if (ref.read(chatProvider.select((s) => s.isStreaming))) return [];
+
     final service = ref.read(smartReplyServiceProvider);
     suggestions = await service.suggestRepliesWithLLM(
       chatService: chatService,
       server: server,
       modelId: modelId,
-      messages: messages,
+      messages: prefix?.messages ?? messages,
       params: chatParams,
-      personaSystemPrompt: settings.smartRepliesUsePersona
-          ? chatParams.systemPrompt
-          : null,
+      tools: prefix?.tools,
+      matchPersonaTone: settings.smartRepliesUsePersona,
+      reasoningMandatory: target.selectedModel?.reasoningMandatory ?? false,
     );
     if (!ref.mounted) return [];
   }
