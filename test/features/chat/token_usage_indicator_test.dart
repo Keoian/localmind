@@ -53,11 +53,14 @@ Widget _host({
   );
 }
 
+CircularProgressIndicator _ring(WidgetTester tester) => tester
+    .widget<CircularProgressIndicator>(find.byType(CircularProgressIndicator));
+
 void main() {
   testWidgets('uses the configured per-chat context length', (tester) async {
     await tester.pumpWidget(_host(totalTokenCount: 8192, contextLength: 16384));
 
-    expect(find.text('50%'), findsOneWidget);
+    expect(_ring(tester).value, 0.5);
     await tester.tap(find.byType(TokenUsageIndicator));
     await tester.pumpAndSettle();
 
@@ -69,7 +72,6 @@ void main() {
     await tester.pumpWidget(_host(totalTokenCount: 8000, contextLength: 16384));
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.textContaining('%'), findsNothing);
   });
 
   testWidgets('shows under half the context when set to always show', (
@@ -79,33 +81,59 @@ void main() {
       _host(totalTokenCount: 4096, contextLength: 16384, alwaysShow: true),
     );
 
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('25%'), findsOneWidget);
+    expect(_ring(tester).value, 0.25);
   });
 
-  testWidgets('a little use of a large context does not read as none', (
+  testWidgets('is the ring alone, the size of the microphone icon', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(totalTokenCount: 12000, contextLength: 16384, alwaysShow: true),
+    );
+
+    expect(
+      tester.getSize(find.byType(CircularProgressIndicator)),
+      const Size(22, 22),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(TokenUsageIndicator),
+        matching: find.byType(Text),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a tap on the ring gives the numbers of a large context', (
     tester,
   ) async {
     await tester.pumpWidget(
       _host(totalTokenCount: 3000, contextLength: 1000000, alwaysShow: true),
     );
 
-    expect(find.text('<1%'), findsOneWidget);
     await tester.tap(find.byType(TokenUsageIndicator));
     await tester.pumpAndSettle();
 
     expect(find.text('3000'), findsOneWidget);
+    expect(find.text('1000000'), findsOneWidget);
     expect(find.text('0.3%'), findsOneWidget);
   });
 
-  testWidgets('shows 0% in a chat with no messages when set to always show', (
-    tester,
-  ) async {
+  testWidgets('shows an empty ring in a chat with no messages when set to '
+      'always show', (tester) async {
     await tester.pumpWidget(
       _host(totalTokenCount: 0, contextLength: 16384, alwaysShow: true),
     );
 
-    expect(find.text('0%'), findsOneWidget);
+    expect(_ring(tester).value, 0);
+  });
+
+  testWidgets('turns red when the context is nearly full', (tester) async {
+    await tester.pumpWidget(
+      _host(totalTokenCount: 15000, contextLength: 16384),
+    );
+
+    expect(_ring(tester).valueColor?.value, Colors.red);
   });
 
   testWidgets('stays hidden without a context length, even when set to always '

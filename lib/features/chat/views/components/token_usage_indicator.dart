@@ -9,6 +9,12 @@ import 'package:localmind/l10n/app_localizations.dart';
 /// chosen to always see it.
 const _visibleFromRatio = 0.5;
 
+/// The ring's diameter: the size of the microphone icon beside it.
+const double _ringSize = 22;
+
+/// The area that opens the usage sheet, as tall as the composer's buttons.
+const double _tapTargetSize = 36;
+
 class TokenUsageIndicator extends ConsumerWidget {
   const TokenUsageIndicator({super.key, required this.totalTokenCount});
 
@@ -48,42 +54,32 @@ class TokenUsageIndicator extends ConsumerWidget {
     );
     final visible = alwaysShow ? contextLength > 0 : ratio >= _visibleFromRatio;
     if (!visible) return const SizedBox.shrink();
-    final percent = (ratio * 100).round();
-    // A chat that has used some context must not read as untouched.
-    final percentLabel = percent == 0 && estimatedTokenCount > 0
-        ? '<1%'
-        : '$percent%';
     final ringColor = ratio >= 0.9 ? Colors.red : theme.colorScheme.primary;
+    final l10n = AppLocalizations.of(context)!;
 
+    // The ring alone, drawn as large as the icons of the buttons beside it:
+    // how full it is says enough at a glance, and a tap gives the numbers.
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: () => _showTokenUsageSheet(context, contextLength, ratio),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(4)),
-        height: 20,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 12,
-              height: 12,
-              child: CircularProgressIndicator(
-                value: ratio,
-                strokeWidth: 2,
-                backgroundColor: (isDark ? Colors.white : Colors.black)
-                    .withValues(alpha: 0.12),
-                valueColor: AlwaysStoppedAnimation<Color>(ringColor),
-              ),
+      child: SizedBox(
+        width: _tapTargetSize,
+        height: _tapTargetSize,
+        child: Center(
+          child: SizedBox(
+            width: _ringSize,
+            height: _ringSize,
+            child: CircularProgressIndicator(
+              value: ratio,
+              strokeWidth: 2,
+              strokeCap: StrokeCap.round,
+              backgroundColor: (isDark ? Colors.white : Colors.black)
+                  .withValues(alpha: 0.12),
+              valueColor: AlwaysStoppedAnimation<Color>(ringColor),
+              semanticsLabel: l10n.token_usage_title,
+              semanticsValue: '${(ratio * 100).round()}%',
             ),
-            const SizedBox(width: 4),
-            Text(
-              percentLabel,
-              style: TextStyle(
-                fontSize: 10,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
