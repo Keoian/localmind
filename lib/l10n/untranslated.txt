@@ -1,5 +1,7 @@
 {
   "ar": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -31,6 +33,8 @@
   ],
 
   "bn": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -62,6 +66,8 @@
   ],
 
   "de": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -93,6 +99,8 @@
   ],
 
   "es": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -124,6 +132,8 @@
   ],
 
   "fr": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -155,6 +165,8 @@
   ],
 
   "hi": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -186,6 +198,8 @@
   ],
 
   "it": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -217,6 +231,8 @@
   ],
 
   "ja": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -248,6 +264,8 @@
   ],
 
   "ko": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -279,6 +297,8 @@
   ],
 
   "pl": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -310,6 +330,8 @@
   ],
 
   "pt": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -341,6 +363,8 @@
   ],
 
   "ro": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -372,6 +396,8 @@
   ],
 
   "ru": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -403,6 +429,8 @@
   ],
 
   "tr": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -434,6 +462,8 @@
   ],
 
   "vi": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -465,6 +495,8 @@
   ],
 
   "zh": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",
@@ -496,6 +528,8 @@
   ],
 
   "zh_TW": [
+    "always_show_context_usage",
+    "always_show_context_usage_desc",
     "auto_collapse_tool_calls",
     "auto_collapse_tool_calls_desc",
     "mcp_tool_round_limit",

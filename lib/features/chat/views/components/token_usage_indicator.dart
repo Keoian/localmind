@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:localmind/core/providers/app_providers.dart';
 import 'package:localmind/core/theme/colors.dart';
 import 'package:localmind/features/chat/providers/chat_providers.dart';
 import 'package:localmind/l10n/app_localizations.dart';
 
-/// Context usage at which the indicator starts showing.
+/// Context usage at which the indicator starts showing, unless the user has
+/// chosen to always see it.
 const _visibleFromRatio = 0.5;
 
 class TokenUsageIndicator extends ConsumerWidget {
@@ -38,8 +40,19 @@ class TokenUsageIndicator extends ConsumerWidget {
     final ratio = contextLength > 0
         ? (estimatedTokenCount / contextLength).clamp(0.0, 1.0)
         : 0.0;
-    // Only worth the space in the composer once the context is filling up.
-    if (ratio < _visibleFromRatio) return const SizedBox.shrink();
+    // Only worth the space in the composer once the context is filling up,
+    // unless the user asked to always see it. With a large context the ring
+    // would otherwise stay hidden for the whole chat.
+    final alwaysShow = ref.watch(
+      settingsProvider.select((s) => s.alwaysShowContextUsage),
+    );
+    final visible = alwaysShow ? contextLength > 0 : ratio >= _visibleFromRatio;
+    if (!visible) return const SizedBox.shrink();
+    final percent = (ratio * 100).round();
+    // A chat that has used some context must not read as untouched.
+    final percentLabel = percent == 0 && estimatedTokenCount > 0
+        ? '<1%'
+        : '$percent%';
     final ringColor = ratio >= 0.9 ? Colors.red : theme.colorScheme.primary;
 
     return GestureDetector(
@@ -64,7 +77,7 @@ class TokenUsageIndicator extends ConsumerWidget {
             ),
             const SizedBox(width: 4),
             Text(
-              '${(ratio * 100).round()}%',
+              percentLabel,
               style: TextStyle(
                 fontSize: 10,
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.6),

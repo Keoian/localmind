@@ -119,6 +119,10 @@ class AppSettings {
   /// indicator and the per-chat prompts-processed chip.
   final bool showPromptProcessingIndicator;
 
+  /// Whether the composer shows the context usage ring from the first
+  /// message. When off, the ring appears once half the context is used.
+  final bool alwaysShowContextUsage;
+
   /// Whether `temperature` / `top_p` are sent to remote APIs. Some providers
   /// (e.g. reasoning models) reject them (#81).
   final bool sendTemperature;
@@ -239,6 +243,7 @@ class AppSettings {
     this.autoCollapseToolCalls = true,
     this.maxToolRounds = defaultMaxToolRounds,
     this.showPromptProcessingIndicator = true,
+    this.alwaysShowContextUsage = false,
     this.sendTemperature = true,
     this.sendTopP = true,
     this.allowBackgroundDownloads = false,
@@ -313,6 +318,7 @@ class AppSettings {
     bool? autoCollapseToolCalls,
     int? maxToolRounds,
     bool? showPromptProcessingIndicator,
+    bool? alwaysShowContextUsage,
     bool? sendTemperature,
     bool? sendTopP,
     bool? allowBackgroundDownloads,
@@ -418,6 +424,8 @@ class AppSettings {
       maxToolRounds: maxToolRounds ?? this.maxToolRounds,
       showPromptProcessingIndicator:
           showPromptProcessingIndicator ?? this.showPromptProcessingIndicator,
+      alwaysShowContextUsage:
+          alwaysShowContextUsage ?? this.alwaysShowContextUsage,
       sendTemperature: sendTemperature ?? this.sendTemperature,
       sendTopP: sendTopP ?? this.sendTopP,
       allowBackgroundDownloads:
@@ -496,6 +504,7 @@ class AppSettings {
       'autoCollapseToolCalls': autoCollapseToolCalls,
       'maxToolRounds': maxToolRounds,
       'showPromptProcessingIndicator': showPromptProcessingIndicator,
+      'alwaysShowContextUsage': alwaysShowContextUsage,
       'sendTemperature': sendTemperature,
       'sendTopP': sendTopP,
       'allowBackgroundDownloads': allowBackgroundDownloads,
@@ -589,6 +598,7 @@ class AppSettings {
           toolRoundsFrom(map['maxToolRounds']) ?? defaultMaxToolRounds,
       showPromptProcessingIndicator:
           map['showPromptProcessingIndicator'] ?? true,
+      alwaysShowContextUsage: map['alwaysShowContextUsage'] == true,
       sendTemperature: map['sendTemperature'] ?? true,
       sendTopP: map['sendTopP'] ?? true,
       allowBackgroundDownloads: map['allowBackgroundDownloads'] ?? false,
