@@ -358,6 +358,40 @@ class ChatNotifier extends Notifier<ChatState> {
     return ref.read(toolRegistryProvider).listTools();
   }
 
+  /// What the next chat message would be sent with, before the new message
+  /// itself: the system prompt and history as a chat turn builds them, and
+  /// the tools on offer.
+  ///
+  /// A side request that begins the same way (smart replies) continues the
+  /// prompt the server already holds for this chat. One that begins
+  /// differently makes the server read the whole chat again, and on a server
+  /// that remembers one conversation it makes the next chat message do the
+  /// same.
+  ///
+  /// [contextLength] is the context size the side request is sent with; the
+  /// history is cut to fit it the way a chat turn's is.
+  ///
+  /// Null when there is no server, or while the first message of a new
+  /// conversation is still being sent.
+  Future<({List<Message> messages, List<ToolDefinition> tools})?>
+  nextTurnPrefix({required int contextLength}) async {
+    // The first send of a new conversation still holds its system prompt
+    // for its own request; building here would use it up.
+    if (_useFreshConversationSystemPrompt) return null;
+    final target = ref.read(activeChatTargetProvider);
+    final server = target.server;
+    if (server == null) return null;
+
+    final history = _buildMessagesForApi(
+      target.selectedModel,
+      contextLength: contextLength,
+    );
+    final tools = await _toolsForTurn(ref.read(chatMcpConfigProvider).enabled);
+    if (!ref.mounted) return null;
+    final messages = await _readImagesIfNeeded(server, history);
+    return (messages: messages, tools: tools);
+  }
+
   /// Whether the open chat's reply may keep streaming after the user leaves
   /// it. Temporary chats aren't persisted, tool approvals need the chat on
   /// screen, and voice mode drives its own turn-taking.
@@ -2080,6 +2114,7 @@ class ChatNotifier extends Notifier<ChatState> {
     String? turnInstruction,
     String? webContext,
     String? libraryContext,
+    int? contextLength,
   }) {
     final settings = ref.read(settingsProvider);
     final messages = <Message>[];
@@ -2179,8 +2214,10 @@ class ChatNotifier extends Notifier<ChatState> {
       }
     }
 
-    final contextLength = ref.read(chatParamsProvider).contextLength;
-    final history = _truncateToContextWindow(messages, contextLength);
+    final history = _truncateToContextWindow(
+      messages,
+      contextLength ?? ref.read(chatParamsProvider).contextLength,
+    );
     final callIds = {
       for (final message in history)
         for (final call in message.toolCalls ?? const []) call.id,
