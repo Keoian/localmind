@@ -375,10 +375,20 @@ class ChatNotifier extends Notifier<ChatState> {
   /// [params] are the chat's parameters: the history is cut to fit the
   /// context the way a chat turn's is, so both keep the same messages.
   ///
+  /// The side request adds [addedTokens] of its own after the chat and
+  /// needs [replyTokens] for its answer. When the chat's own cut leaves no
+  /// room for them, the history is cut again for the side request. `fits` is
+  /// false when even that is too much for the context: the side request
+  /// should then not be sent.
+  ///
   /// Null when there is no server, or while the first message of a new
   /// conversation is still being sent.
-  Future<({List<Message> messages, List<ToolDefinition> tools})?>
-  nextTurnPrefix({required ChatParameters params}) async {
+  Future<({List<Message> messages, List<ToolDefinition> tools, bool fits})?>
+  nextTurnPrefix({
+    required ChatParameters params,
+    int addedTokens = 0,
+    int replyTokens = 0,
+  }) async {
     // The first send of a new conversation still holds its system prompt
     // for its own request; building here would use it up.
     if (_useFreshConversationSystemPrompt) return null;
@@ -386,11 +396,34 @@ class ChatNotifier extends Notifier<ChatState> {
     final server = target.server;
     if (server == null) return null;
 
-    final history = _buildMessagesForApi(target.selectedModel, params: params);
+    final history = _buildMessagesForApi(target.selectedModel);
     final tools = await _toolsForTurn(ref.read(chatMcpConfigProvider).enabled);
     if (!ref.mounted) return null;
-    final messages = await _readImagesIfNeeded(server, history);
-    return (messages: messages, tools: tools);
+
+    var fit = _fitToContext(history, tools: tools, params: params);
+    var fits = true;
+    if (params.contextSlidingEnabled && params.contextLength > 0) {
+      fits =
+          fit.fits &&
+          fit.promptTokens + addedTokens + replyTokens <= params.contextLength;
+      if (!fits) {
+        fit = fitMessagesToContextWindow(
+          messages: history,
+          contextLength: params.contextLength,
+          maxHistoryMessages: params.contextHistoryLimit,
+          extraPromptTokens: estimateToolDefinitionTokens(tools) + addedTokens,
+          replyReserveTokens: replyTokens,
+        );
+        // The added tokens are part of this cut's prompt already.
+        fits =
+            fit.fits && fit.promptTokens + replyTokens <= params.contextLength;
+      }
+      // A length that is only the app's default is no reason to hold back.
+      if (params.contextLengthAssumed) fits = true;
+    }
+
+    final messages = await _readImagesIfNeeded(server, fit.messages);
+    return (messages: messages, tools: tools, fits: fits);
   }
 
   /// Whether the open chat's reply may keep streaming after the user leaves
@@ -1652,10 +1685,12 @@ class ChatNotifier extends Notifier<ChatState> {
             : null;
 
         final tools = await _toolsForTurn(mcpConfig.enabled);
-        final requestMessages = await _readImagesIfNeeded(
-          server,
+        final fit = _fitToContext(
           messagesForApi,
+          tools: tools,
+          params: chatParams,
         );
+        final requestMessages = await _readImagesIfNeeded(server, fit.messages);
         if (!ref.mounted || session.cancelled) return;
 
         final collectedToolCalls = <ToolCallData>[];
@@ -1682,16 +1717,19 @@ class ChatNotifier extends Notifier<ChatState> {
           },
         );
 
-        session.subscription = chatService
-            .sendMessage(
-              server: server,
-              modelId: effectiveModelId,
-              messages: requestMessages,
-              params: chatParams,
-              integrations: integrations,
-              tools: tools,
-            )
-            .listen(
+        session.subscription =
+            _sendUnlessContextFull(
+              fit,
+              chatParams,
+              () => chatService.sendMessage(
+                server: server,
+                modelId: effectiveModelId,
+                messages: requestMessages,
+                params: chatParams,
+                integrations: integrations,
+                tools: tools,
+              ),
+            ).listen(
               (response) async {
                 if (session.cancelled || !ref.mounted) {
                   return;
@@ -2149,12 +2187,14 @@ class ChatNotifier extends Notifier<ChatState> {
     }
   }
 
+  /// The system prompt and the whole conversation, as a request starts.
+  /// Nothing is left out here: [_fitToContext] cuts it to the context once
+  /// the tools the request carries are known.
   List<Message> _buildMessagesForApi(
     ModelInfo? selectedModel, {
     String? turnInstruction,
     String? webContext,
     String? libraryContext,
-    ChatParameters? params,
   }) {
     final settings = ref.read(settingsProvider);
     final messages = <Message>[];
@@ -2262,13 +2302,63 @@ class ChatNotifier extends Notifier<ChatState> {
       }
     }
 
-    final ChatParameters limits = params ?? ref.read(chatParamsProvider);
-    return trimMessagesToContextWindow(
+    return messages;
+  }
+
+  /// [messages] cut to the context the chat is budgeted with: older turns
+  /// go first, then the tool results of the current turn are shortened
+  /// (see [fitMessagesToContextWindow]). The definitions of [tools] are sent
+  /// with the request, so they count against the context too.
+  ContextFit _fitToContext(
+    List<Message> messages, {
+    required List<ToolDefinition> tools,
+    required ChatParameters params,
+  }) {
+    return fitMessagesToContextWindow(
       messages: messages,
-      contextLength: limits.contextLength,
-      maxOutputTokens: limits.sendMaxTokens ? limits.maxTokens : null,
-      maxHistoryMessages: limits.contextHistoryLimit,
-      slidingWindowEnabled: limits.contextSlidingEnabled,
+      contextLength: params.contextLength,
+      maxOutputTokens: params.sendMaxTokens ? params.maxTokens : null,
+      maxHistoryMessages: params.contextHistoryLimit,
+      slidingWindowEnabled: params.contextSlidingEnabled,
+      extraPromptTokens: estimateToolDefinitionTokens(tools),
+    );
+  }
+
+  /// Whether a request must not be sent: its current turn does not fit the
+  /// context even in its shortest form.
+  ///
+  /// A context length that is only the app's default is a guess, and the
+  /// real one may be far larger. The request is then sent as it is, in its
+  /// shortest form, and the server decides.
+  @visibleForTesting
+  static bool contextIsFull(ContextFit fit, ChatParameters params) =>
+      !fit.fits && !params.contextLengthAssumed;
+
+  /// Shown on the reply when [contextIsFull].
+  @visibleForTesting
+  static String contextFullMessage(ContextFit fit) =>
+      'The context is full, so nothing was sent. The request needs about '
+      '${fit.estimatedTokens} tokens and the context length is '
+      '${fit.contextLength}. Set a larger context length, turn off tools you '
+      'do not need, or start a new chat.';
+
+  /// The replies to a request, or, when [contextIsFull], one error in their
+  /// place: the request is not sent.
+  Stream<ChatResponse> _sendUnlessContextFull(
+    ContextFit fit,
+    ChatParameters params,
+    Stream<ChatResponse> Function() send,
+  ) {
+    if (!contextIsFull(fit, params)) return send();
+    Log.warning(
+      'Request not sent: about ${fit.estimatedTokens} tokens for a context '
+      'of ${fit.contextLength}.',
+    );
+    return Stream.value(
+      ChatResponse(
+        type: ChatResponseType.error,
+        content: contextFullMessage(fit),
+      ),
     );
   }
 
@@ -3310,9 +3400,16 @@ class ChatNotifier extends Notifier<ChatState> {
         }
       }
 
+      // Cut before the note is added: it ends the last tool result, which
+      // is where a result that is too long gets cut.
+      final fit = _fitToContext(
+        messagesForApi,
+        tools: tools,
+        params: chatParams,
+      );
       final requestMessages = await _readImagesIfNeeded(
         server,
-        toolLimitReached ? _withToolLimitNote(messagesForApi) : messagesForApi,
+        toolLimitReached ? _withToolLimitNote(fit.messages) : fit.messages,
       );
       if (!ref.mounted || session.cancelled) return;
 
@@ -3322,17 +3419,20 @@ class ChatNotifier extends Notifier<ChatState> {
         updateUiState();
       });
 
-      session.subscription = chatService
-          .sendMessage(
-            server: server,
-            modelId: effectiveModelId,
-            messages: requestMessages,
-            params: chatParams,
-            integrations: integrations,
-            tools: tools,
-            continueGeneration: continueGeneration,
-          )
-          .listen(
+      session.subscription =
+          _sendUnlessContextFull(
+            fit,
+            chatParams,
+            () => chatService.sendMessage(
+              server: server,
+              modelId: effectiveModelId,
+              messages: requestMessages,
+              params: chatParams,
+              integrations: integrations,
+              tools: tools,
+              continueGeneration: continueGeneration,
+            ),
+          ).listen(
             (response) async {
               if (session.cancelled || !ref.mounted) return;
               final streamConvId = assistantMessage.conversationId;

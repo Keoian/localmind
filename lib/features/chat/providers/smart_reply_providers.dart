@@ -6,6 +6,8 @@ import 'package:localmind/core/providers/app_providers.dart';
 import 'package:localmind/features/conversations/providers/conversation_providers.dart'
     as conv;
 import 'package:localmind/features/voice_mode/providers/voice_mode_provider.dart';
+import '../data/smart_reply_service.dart';
+import '../utils/context_window_trimmer.dart';
 import 'chat_notifier.dart';
 import 'chat_params_providers.dart';
 import 'chat_service_providers.dart';
@@ -71,22 +73,48 @@ final smartRepliesProvider = FutureProvider<List<String>>((ref) async {
     // Ask with the chat exactly as its next message would send it, so the
     // server continues the prompt it already holds instead of reading the
     // whole chat again.
-    final prefix = await chatNotifier.nextTurnPrefix(params: chatParams);
+    final addedTokens = SmartReplyService.instructionTokens(
+      matchPersonaTone: settings.smartRepliesUsePersona,
+    );
+    final prefix = await chatNotifier.nextTurnPrefix(
+      params: chatParams,
+      addedTokens: addedTokens,
+      replyTokens: SmartReplyService.replyTokens,
+    );
     if (!ref.mounted) return [];
     if (ref.read(chatProvider.select((s) => s.isStreaming))) return [];
 
-    final service = ref.read(smartReplyServiceProvider);
-    suggestions = await service.suggestRepliesWithLLM(
-      chatService: chatService,
-      server: server,
-      modelId: modelId,
-      messages: prefix?.messages ?? messages,
-      params: chatParams,
-      tools: prefix?.tools,
-      matchPersonaTone: settings.smartRepliesUsePersona,
-      reasoningMandatory: target.selectedModel?.reasoningMandatory ?? false,
-    );
-    if (!ref.mounted) return [];
+    // Without a prefix the messages go out as they are shown, cut to the
+    // context the same way.
+    final shown = prefix != null
+        ? null
+        : fitMessagesToContextWindow(
+            messages: messages,
+            contextLength: chatParams.contextLength,
+            maxOutputTokens: SmartReplyService.replyTokens,
+            maxHistoryMessages: chatParams.contextHistoryLimit,
+            slidingWindowEnabled: chatParams.contextSlidingEnabled,
+            extraPromptTokens: addedTokens,
+          );
+    final fits =
+        prefix?.fits ?? (shown!.fits || chatParams.contextLengthAssumed);
+
+    // A chat that fills the context leaves no room to ask: the request
+    // would be refused, or would push the chat out of the server's context.
+    if (fits) {
+      final service = ref.read(smartReplyServiceProvider);
+      suggestions = await service.suggestRepliesWithLLM(
+        chatService: chatService,
+        server: server,
+        modelId: modelId,
+        messages: prefix?.messages ?? shown!.messages,
+        params: chatParams,
+        tools: prefix?.tools,
+        matchPersonaTone: settings.smartRepliesUsePersona,
+        reasoningMandatory: target.selectedModel?.reasoningMandatory ?? false,
+      );
+      if (!ref.mounted) return [];
+    }
   }
 
   // Keyword-based replies only cover a failed or empty model response.

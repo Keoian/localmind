@@ -7,6 +7,7 @@ import '../../servers/data/models/server.dart';
 import 'chat_service.dart';
 import 'models/chat_parameters.dart';
 import 'models/message.dart';
+import '../utils/context_window_trimmer.dart';
 
 class TitleGenerationService {
   static const _defaultTitle = 'New Chat';
@@ -49,6 +50,22 @@ class TitleGenerationService {
           'You generate concise chat titles. Output only the title string, nothing else.',
     );
 
+    // Budgeted like a chat turn: older turns give way to the instruction.
+    // With no turn left to name the chat by, or no room at all, nothing is
+    // asked and the caller falls back to a title from the first message. A
+    // context length that is only the app's default is no reason to hold
+    // back: the request then goes out whole.
+    final request = [...conversation, promptMessage];
+    final fit = fitMessagesToContextWindow(
+      messages: request,
+      contextLength: params.contextLength,
+      maxHistoryMessages: params.contextHistoryLimit,
+      slidingWindowEnabled: params.contextSlidingEnabled,
+      replyReserveTokens: titleParams.maxTokens,
+    );
+    final cut = fit.fits && fit.messages.length > 1;
+    if (!cut && !params.contextLengthAssumed) return null;
+
     try {
       final completer = Completer<String>();
       var accumulatedContent = '';
@@ -56,7 +73,7 @@ class TitleGenerationService {
       final stream = chatService.sendMessage(
         server: server,
         modelId: modelId,
-        messages: [...conversation, promptMessage],
+        messages: cut ? fit.messages : request,
         params: titleParams,
       );
 
