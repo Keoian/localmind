@@ -7,6 +7,7 @@ import 'package:localmind/core/providers/service_providers.dart';
 import 'package:localmind/features/chat/providers/chat_params_providers.dart';
 import 'package:localmind/features/chat/providers/chat_reasoning_providers.dart';
 import 'package:localmind/features/chat/providers/model_loading_providers.dart';
+import 'package:localmind/features/chat/utils/context_length_resolver.dart';
 import 'package:localmind/features/models/data/models/model_info.dart';
 import 'package:localmind/features/models/utils/model_instance_utils.dart';
 import 'package:localmind/features/on_device/data/models/on_device_model.dart';
@@ -364,21 +365,45 @@ Future<void> _loadDefaultModel(
 /// The actual context length the active model was loaded with, fetched
 /// live from the server (LM Studio and OpenAI-compatible servers report
 /// this — see [ServerApiService.fetchLoadedContextLength]). Re-fetches
-/// whenever the active server or selected model changes.
+/// whenever the active server, the selected model or the server's model
+/// list changes.
+///
+/// On an OpenAI-compatible server a chat can be sent without picking a
+/// model. The request then goes to the server's own model, so this is the
+/// context of the model the request reaches (see [listedModelForRequest]),
+/// not only of one that was picked.
 final activeModelContextLengthProvider = FutureProvider<int?>((ref) async {
   final server = ref.watch(activeServerProvider);
-  final model = ref.watch(selectedModelProvider);
-  if (server == null || model == null) return null;
-
+  final selected = ref.watch(selectedModelProvider);
+  if (server == null) return null;
   final apiService = ref.read(serverApiServiceProvider);
+
+  if (server.type != ServerType.openAICompatible) {
+    if (selected == null) return null;
+    return apiService.fetchLoadedContextLength(server, selected.id);
+  }
+
+  final picked = selected?.serverId == server.id ? selected : null;
+  if (picked != null && picked.isImageGeneration) return null;
+
+  // Read through the model list, so refreshing the list refreshes this too
+  // and a picked model does not keep the length it had when it was picked.
+  // The list is not waited for: while it loads or fails, the picked model's
+  // own entry is what there is, and this runs again once the list arrives.
+  final listed =
+      ref
+          .watch(
+            availableModelsProvider(server.id).select((list) => list.value),
+          )
+          ?.whereType<ModelInfo>() ??
+      const <ModelInfo>[];
+  final model = listedModelForRequest(listed, picked?.id) ?? picked;
+  if (model == null) return null;
+
   final loaded = await apiService.fetchLoadedContextLength(server, model.id);
-  if (loaded != null) return loaded;
-  // An OpenAI-compatible server that does not report the loaded context may
-  // still list the model's context length (#179).
-  return server.type == ServerType.openAICompatible &&
-          model.serverId == server.id
-      ? model.contextLength
-      : null;
+  // A server that does not report the loaded context may still list the
+  // model's context length (#179).
+  return loaded ?? model.contextLength;
 });
 
 final isStreamingProvider = NotifierProvider<IsStreamingNotifier, bool>(() {

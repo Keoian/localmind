@@ -2077,6 +2077,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String context_chip_assumed(String ctx) {
+    return '$ctx ctx (app default)';
+  }
+
+  @override
+  String context_length_assumed_value(String ctx) {
+    return '$ctx (app default)';
+  }
+
+  @override
+  String get context_length_assumed_note =>
+      'The server did not report a context length for this model, so the app\'s default is used. If the model\'s real context is different, set it under Context Length in the model picker.';
+
+  @override
   String get unload_all_models => 'Unload all';
 
   @override

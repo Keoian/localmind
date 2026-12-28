@@ -2795,6 +2795,30 @@
       }
     }
   },
+  "context_chip_assumed": "{ctx} ctx (app default)",
+  "@context_chip_assumed": {
+    "description": "Context length chip when the length is the app's default because the server reported none.",
+    "placeholders": {
+      "ctx": {
+        "type": "String",
+        "example": "4096"
+      }
+    }
+  },
+  "context_length_assumed_value": "{ctx} (app default)",
+  "@context_length_assumed_value": {
+    "description": "Context length value when it is the app's default because the server reported none.",
+    "placeholders": {
+      "ctx": {
+        "type": "String",
+        "example": "4096"
+      }
+    }
+  },
+  "context_length_assumed_note": "The server did not report a context length for this model, so the app's default is used. If the model's real context is different, set it under Context Length in the model picker.",
+  "@context_length_assumed_note": {
+    "description": "Explains that the shown context length is the app's default and where to change it."
+  },
   "unload_all_models": "Unload all",
   "@unload_all_models": {
     "description": "Button to unload all loaded models"

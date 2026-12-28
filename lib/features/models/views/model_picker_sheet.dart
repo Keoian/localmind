@@ -154,6 +154,10 @@ class _ModelPickerSheetState extends ConsumerState<ModelPickerSheet> {
                       : null,
                   onRefresh: activeServer != null
                       ? () {
+                          // The list is kept for a few minutes. A refresh
+                          // the user asks for has to reach the server, or a
+                          // context length changed there stays stale.
+                          invalidateAvailableModelsCache(activeServer.id);
                           ref.invalidate(
                             availableModelsProvider(activeServer.id),
                           );
@@ -277,8 +281,17 @@ class _ModelPickerHeader extends ConsumerWidget {
     final contextLength = ref.watch(
       chatParamsProvider.select((p) => p.contextLength),
     );
+    // Nothing was set and the server reported nothing: the number is the
+    // app's default, and the pill says so.
+    final contextLengthAssumed = ref.watch(
+      chatParamsProvider.select((p) => p.contextLengthAssumed),
+    );
     final contextLengthExplicit =
         activeConv?.contextLength != null || settings.contextLengthOverridden;
+    // The exact number, until it is too long to read at a glance.
+    final contextLengthText = contextLength >= 1000000
+        ? ModelTile.compactContext(contextLength)
+        : '$contextLength';
     final muted = isDark ? AppColors.darkMutedText : AppColors.lightMutedText;
 
     final status = [
@@ -351,11 +364,12 @@ class _ModelPickerHeader extends ConsumerWidget {
               ModelPickerPill(
                 key: const ValueKey('model_picker_context'),
                 icon: HugeIcons.strokeRoundedLayers01,
-                // The exact number, until it is too long to read at a glance.
-                label: contextLength >= 1000000
-                    ? '${ModelTile.compactContext(contextLength)} ctx'
-                    : '$contextLength ctx',
-                tooltip: l10n.context_length,
+                label: contextLengthAssumed
+                    ? l10n.context_chip_assumed(contextLengthText)
+                    : '$contextLengthText ctx',
+                tooltip: contextLengthAssumed
+                    ? l10n.context_length_assumed_note
+                    : l10n.context_length,
                 isDark: isDark,
                 onTap: () => _showContextLengthDialog(
                   context,

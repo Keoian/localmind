@@ -13,6 +13,11 @@ class ChatParameters {
   /// When false it is only a local estimate for history truncation, and
   /// servers that manage context themselves must not receive it.
   final bool contextLengthExplicit;
+
+  /// Whether [contextLength] is only the app's default: the user set none
+  /// and the server reported none for the model. The real context may then
+  /// be larger or smaller, so the length is a guide and not a hard limit.
+  final bool contextLengthAssumed;
   final bool contextSlidingEnabled;
   final int? contextHistoryLimit;
   final String? systemPrompt;
@@ -52,6 +57,7 @@ class ChatParameters {
     required this.maxTokens,
     required this.contextLength,
     this.contextLengthExplicit = true,
+    this.contextLengthAssumed = false,
     this.contextSlidingEnabled = true,
     this.contextHistoryLimit,
     this.systemPrompt,
@@ -85,6 +91,7 @@ class ChatParameters {
     int? maxTokens,
     int? contextLength,
     bool? contextLengthExplicit,
+    bool? contextLengthAssumed,
     bool? contextSlidingEnabled,
     Object? contextHistoryLimit = _unset,
     String? systemPrompt,
@@ -106,6 +113,7 @@ class ChatParameters {
       contextLength: contextLength ?? this.contextLength,
       contextLengthExplicit:
           contextLengthExplicit ?? this.contextLengthExplicit,
+      contextLengthAssumed: contextLengthAssumed ?? this.contextLengthAssumed,
       contextSlidingEnabled:
           contextSlidingEnabled ?? this.contextSlidingEnabled,
       contextHistoryLimit: identical(contextHistoryLimit, _unset)

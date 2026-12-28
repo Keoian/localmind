@@ -3915,6 +3915,24 @@ abstract class AppLocalizations {
   /// **'{ctx} ctx'**
   String context_chip(String ctx);
 
+  /// Context length chip when the length is the app's default because the server reported none.
+  ///
+  /// In en, this message translates to:
+  /// **'{ctx} ctx (app default)'**
+  String context_chip_assumed(String ctx);
+
+  /// Context length value when it is the app's default because the server reported none.
+  ///
+  /// In en, this message translates to:
+  /// **'{ctx} (app default)'**
+  String context_length_assumed_value(String ctx);
+
+  /// Explains that the shown context length is the app's default and where to change it.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not report a context length for this model, so the app\'s default is used. If the model\'s real context is different, set it under Context Length in the model picker.'**
+  String get context_length_assumed_note;
+
   /// Button to unload all loaded models
   ///
   /// In en, this message translates to:

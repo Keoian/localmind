@@ -180,12 +180,26 @@ void main() {
       expect(await listedContextLength({'context_window': 131072}), 131072);
       expect(await listedContextLength({'max_context_length': 8192}), 8192);
       expect(
+        await listedContextLength({'loaded_context_length': 15000}),
+        15000,
+      );
+      expect(
         await listedContextLength({
           'meta': {'n_ctx_train': 40960},
         }),
         40960,
       );
       expect(await listedContextLength({}), isNull);
+    });
+
+    test('prefers a loaded context length to the maximum beside it', () async {
+      expect(
+        await listedContextLength({
+          'loaded_context_length': 15000,
+          'max_context_length': 131072,
+        }),
+        15000,
+      );
     });
 
     test('prefers the loaded context to the training maximum', () async {
@@ -369,6 +383,238 @@ void main() {
 
       expect(c.read(chatParamsProvider).contextLength, 4096);
     });
+
+    test('a length nobody set or reported is flagged as the default', () async {
+      final reported = container(
+        responses: {'/props': _props(32768)},
+        listedContextLength: 131072,
+      );
+      await reported.read(activeModelContextLengthProvider.future);
+      expect(reported.read(chatParamsProvider).contextLengthAssumed, isFalse);
+
+      final silent = container(responses: const {});
+      await silent.read(activeModelContextLengthProvider.future);
+      expect(silent.read(chatParamsProvider).contextLengthAssumed, isTrue);
+
+      final chosen = container(
+        responses: const {},
+        settings: AppSettings(
+          contextLength: 4096,
+          contextLengthOverridden: true,
+        ),
+      );
+      await chosen.read(activeModelContextLengthProvider.future);
+      expect(chosen.read(chatParamsProvider).contextLengthAssumed, isFalse);
+    });
+  });
+
+  _withoutAPickedModel();
+}
+
+// A chat can be sent to an OpenAI-compatible server without picking a model.
+// The context length is then the one of the model the request reaches.
+void _withoutAPickedModel() {
+  group('chatParamsProvider without a picked model', () {
+    setUp(() => invalidateAvailableModelsCache('server'));
+
+    ProviderContainer container({
+      required Map<String, (int, dynamic)> responses,
+      ModelInfo? picked,
+      _FakeHttp? http,
+    }) {
+      final server = _server();
+      final container = ProviderContainer(
+        overrides: [
+          settingsProvider.overrideWith(
+            () => _FakeSettingsNotifier(AppSettings()),
+          ),
+          serversProvider.overrideWith(() => _FakeServersNotifier([server])),
+          activeServerProvider.overrideWith(
+            () => _FakeActiveServerNotifier(server),
+          ),
+          selectedModelProvider.overrideWith(
+            () => _FakeSelectedModelNotifier(picked),
+          ),
+          activeConversationProvider.overrideWith(
+            () => _FakeActiveConversationNotifier(),
+          ),
+          serverApiServiceProvider.overrideWithValue(
+            ServerApiService((http ?? _FakeHttp(responses)).dio),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    /// The context length once the model list has arrived, as the app sees
+    /// it after connecting.
+    Future<void> settle(ProviderContainer c) async {
+      c.listen(chatParamsProvider, (_, _) {});
+      try {
+        await c
+            .read(availableModelsProvider('server').future)
+            .timeout(const Duration(milliseconds: 300));
+      } catch (_) {
+        // A server that cannot be asked has no list.
+      }
+      await c.read(activeModelContextLengthProvider.future);
+    }
+
+    (int, Map<String, dynamic>) models(List<Map<String, dynamic>> entries) => (
+      200,
+      {
+        'object': 'list',
+        'data': [
+          for (final entry in entries) {'object': 'model', ...entry},
+        ],
+      },
+    );
+
+    test('uses the context of the only model the server lists', () async {
+      final c = container(
+        responses: {
+          '/v1/models': models([
+            {
+              'id': 'the-only-model',
+              'meta': {'n_ctx': 1048576, 'n_ctx_train': 1048576},
+            },
+          ]),
+        },
+      );
+      await settle(c);
+
+      final params = c.read(chatParamsProvider);
+      expect(c.read(selectedModelProvider), isNull);
+      expect(params.contextLength, 1048576);
+      expect(params.contextLengthAssumed, isFalse);
+      // Detected, not chosen by the user: it is never sent to the server.
+      expect(params.requestedContextLength, isNull);
+    });
+
+    test('falls back to 4096 and flags it when nothing is reported', () async {
+      final c = container(
+        responses: {
+          '/v1/models': models([
+            {'id': 'the-only-model'},
+          ]),
+        },
+      );
+      await settle(c);
+
+      final params = c.read(chatParamsProvider);
+      expect(params.contextLength, 4096);
+      expect(params.contextLengthAssumed, isTrue);
+    });
+
+    test('falls back and flags it when the server cannot be asked', () async {
+      final c = container(responses: const {});
+      await settle(c);
+
+      final params = c.read(chatParamsProvider);
+      expect(params.contextLength, 4096);
+      expect(params.contextLengthAssumed, isTrue);
+    });
+
+    test('asks /props for the only listed model and prefers it', () async {
+      final http = _FakeHttp({
+        '/v1/models': models([
+          {
+            'id': 'the-only-model',
+            'meta': {'n_ctx_train': 131072},
+          },
+        ]),
+        '/props': _props(32768),
+      });
+      final c = container(responses: const {}, http: http);
+      await settle(c);
+
+      expect(c.read(chatParamsProvider).contextLength, 32768);
+      final props = http.requests.singleWhere(
+        (request) => request.uri.path.endsWith('/props'),
+      );
+      expect(props.queryParameters['model'], 'the-only-model');
+    });
+
+    test('does not guess among several listed models', () async {
+      final c = container(
+        responses: {
+          '/v1/models': models([
+            {
+              'id': 'small',
+              'meta': {'n_ctx': 8192},
+            },
+            {
+              'id': 'large',
+              'meta': {'n_ctx': 1048576},
+            },
+          ]),
+        },
+      );
+      await settle(c);
+
+      final params = c.read(chatParamsProvider);
+      expect(params.contextLength, 4096);
+      expect(params.contextLengthAssumed, isTrue);
+    });
+
+    test('a picked model takes its length from the current list', () async {
+      final c = container(
+        responses: {
+          '/v1/models': models([
+            {
+              'id': 'small',
+              'meta': {'n_ctx': 8192},
+            },
+            {
+              'id': 'large',
+              'meta': {'n_ctx': 1048576},
+            },
+          ]),
+        },
+        // Picked when the server still ran it with a smaller context.
+        picked: ModelInfo(
+          id: 'large',
+          name: 'Large',
+          contextLength: 16384,
+          serverType: ServerType.openAICompatible,
+          serverId: 'server',
+        ),
+      );
+      await settle(c);
+
+      final params = c.read(chatParamsProvider);
+      expect(params.contextLength, 1048576);
+      expect(params.contextLengthAssumed, isFalse);
+    });
+
+    test('follows the model list when it is refreshed', () async {
+      final responses = <String, (int, dynamic)>{
+        '/v1/models': models([
+          {
+            'id': 'the-only-model',
+            'meta': {'n_ctx': 8192},
+          },
+        ]),
+      };
+      final c = container(responses: responses);
+      await settle(c);
+      expect(c.read(chatParamsProvider).contextLength, 8192);
+
+      // The server was restarted with a larger context; the user refreshes.
+      responses['/v1/models'] = models([
+        {
+          'id': 'the-only-model',
+          'meta': {'n_ctx': 65536},
+        },
+      ]);
+      invalidateAvailableModelsCache('server');
+      c.invalidate(availableModelsProvider('server'));
+      await c.read(availableModelsProvider('server').future);
+      await c.read(activeModelContextLengthProvider.future);
+
+      expect(c.read(chatParamsProvider).contextLength, 65536);
+    });
   });
 }
 
@@ -442,6 +688,15 @@ class _FakeSettingsNotifier extends SettingsNotifier {
 
   @override
   AppSettings build() => _initial;
+}
+
+class _FakeServersNotifier extends ServersNotifier {
+  _FakeServersNotifier(this._servers);
+
+  final List<Server> _servers;
+
+  @override
+  Future<List<Server>> build() async => _servers;
 }
 
 class _FakeActiveServerNotifier extends ActiveServerNotifier {

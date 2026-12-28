@@ -14,6 +14,7 @@ import 'package:localmind/features/servers/data/models/server.dart';
 import 'package:localmind/features/servers/providers/server_providers.dart';
 import 'package:localmind/features/settings/data/models/app_settings.dart';
 import '../data/models/chat_parameters.dart';
+import '../utils/context_length_resolver.dart';
 import 'chat_reasoning_providers.dart';
 import 'model_selection_providers.dart';
 
@@ -49,27 +50,27 @@ final chatParamsProvider = Provider<ChatParameters>((ref) {
       ? (selectedModel!.reasoningMandatory ? true : reasoningConfig.enabled)
       : null;
 
-  int contextLength = settings.contextLength;
-  bool contextLengthExplicit = settings.contextLengthOverridden;
-  if (activeConv?.contextLength != null) {
-    contextLength = activeConv!.contextLength!;
-    contextLengthExplicit = true;
-  }
-  int? loadedContext;
-  if (!contextLengthExplicit) {
-    // Server-default mode: size history truncation to the context the model
-    // is actually loaded with (when the server reports it) rather than 4096.
-    loadedContext = ref.watch(activeModelContextLengthProvider).value;
-    if (loadedContext != null && loadedContext > 0) {
-      contextLength = loadedContext;
-    }
-  }
-  final onDeviceCap = selectedModel?.serverType == ServerType.onDevice
-      ? selectedModel?.contextLength
-      : null;
-  if (onDeviceCap != null && onDeviceCap > 0 && contextLength > onDeviceCap) {
-    contextLength = onDeviceCap;
-  }
+  final contextLengthExplicit =
+      activeConv?.contextLength != null || settings.contextLengthOverridden;
+  // Server-default mode: size history truncation to the context the model
+  // is actually loaded with (when the server reports it) rather than 4096.
+  final loadedContext = contextLengthExplicit
+      ? null
+      : ref.watch(activeModelContextLengthProvider).value;
+  final onDevice =
+      (activeServer?.isOnDevice ?? false) ||
+      selectedModel?.serverType == ServerType.onDevice;
+  final resolvedContext = resolveContextLength(
+    configured: settings.contextLength,
+    configuredByUser: settings.contextLengthOverridden,
+    chatOverride: activeConv?.contextLength,
+    reported: loadedContext,
+    onDevice: onDevice,
+    onDeviceLimit: selectedModel?.serverType == ServerType.onDevice
+        ? selectedModel?.contextLength
+        : null,
+  );
+  final contextLength = resolvedContext.tokens;
 
   String? systemPrompt;
   if (activeConv?.systemPrompt != null &&
@@ -163,6 +164,7 @@ final chatParamsProvider = Provider<ChatParameters>((ref) {
     maxTokens: maxTokens,
     contextLength: contextLength,
     contextLengthExplicit: contextLengthExplicit,
+    contextLengthAssumed: resolvedContext.isAssumed,
     contextSlidingEnabled: settings.contextSlidingEnabled,
     contextHistoryLimit: settings.contextHistoryLimit,
     systemPrompt: systemPrompt,
