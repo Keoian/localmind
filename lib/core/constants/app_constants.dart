@@ -12,6 +12,12 @@ class AppConstants {
   static const int connectionTimeoutMs = 5000;
   static const int receiveTimeoutMs = 60000;
 
+  /// How long a streamed chat request may wait for the server's first bytes.
+  /// Ollama and similar servers send no headers until prompt processing ends,
+  /// which can take minutes on CPU-only hosts with long chats or large tool
+  /// results, so the general [receiveTimeoutMs] is far too short (#189).
+  static const Duration chatStreamReceiveTimeout = Duration(minutes: 10);
+
   static const String serversBox = 'servers';
   static const String messagesBox = 'messages';
   static const String conversationsBox = 'conversations';
@@ -24,6 +30,17 @@ class AppConstants {
 
   /// Automatic1111, Forge and SD.Next listen here by default.
   static const int stableDiffusionDefaultPort = 7860;
+
+  /// Local Dream Host Mode control API port (`/info`, `/models`, `/select`,
+  /// `/status`, `/stop`).
+  static const int localDreamControlDefaultPort = 8808;
+
+  /// Local Dream native generation backend port (`/health`, `/generate`).
+  static const int localDreamGenerationDefaultPort = 8081;
+
+  /// Synthetic model id used when connecting directly to Local Dream's native
+  /// `:8081` generation port without Host Mode (`:8808`).
+  static const String localDreamActiveModelId = 'localdream-active';
 
   static const String openRouterBaseUrl = 'https://openrouter.ai/api/v1';
   static const String requestyBaseUrl = 'https://router.requesty.ai/v1';

@@ -10,6 +10,7 @@ import 'package:cue/cue.dart';
 import '../../../core/components/server_logo.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/models/enums.dart';
+import '../../../core/providers/app_providers.dart';
 import '../../../core/providers/service_providers.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../l10n/app_localizations.dart';
@@ -90,6 +91,11 @@ class _OnboardingServerSetupScreenState
         defaultPort = AppConstants.stableDiffusionDefaultPort.toString();
         defaultHost = Platform.isAndroid ? '192.168.0.0' : '127.0.0.1';
         break;
+      case ServerType.localDream:
+        defaultName = 'Local Dream';
+        defaultPort = AppConstants.localDreamControlDefaultPort.toString();
+        defaultHost = '127.0.0.1';
+        break;
     }
 
     _nameController = TextEditingController(text: defaultName);
@@ -113,6 +119,7 @@ class _OnboardingServerSetupScreenState
       ServerType.standardCompute => 443,
       ServerType.onDevice => 0,
       ServerType.stableDiffusion => AppConstants.stableDiffusionDefaultPort,
+      ServerType.localDream => AppConstants.localDreamControlDefaultPort,
     };
   }
 
@@ -296,7 +303,12 @@ class _OnboardingServerSetupScreenState
       ref.read(activeServerIdProvider.notifier).setActiveServer(server);
 
       if (mounted) {
-        context.push(AppRoutes.onboardingTheme);
+        await ref
+            .read(settingsProvider.notifier)
+            .updateSettings(
+              ref.read(settingsProvider).copyWith(hasCompletedOnboarding: true),
+            );
+        if (mounted) context.go(AppRoutes.home);
       }
     } catch (e) {
       if (mounted) {
@@ -339,6 +351,8 @@ class _OnboardingServerSetupScreenState
         return l10n.server_type_on_device;
       case ServerType.stableDiffusion:
         return l10n.server_type_stable_diffusion;
+      case ServerType.localDream:
+        return l10n.server_type_local_dream;
     }
   }
 

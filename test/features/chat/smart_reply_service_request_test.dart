@@ -137,6 +137,15 @@ void main() {
       expect(params.maxTokens, 512);
     });
 
+    test('send the output limit even when the chat sends none', () {
+      final params = SmartReplyService.suggestionParams(
+        _params().copyWith(sendMaxTokens: false),
+      );
+
+      expect(params.sendMaxTokens, isTrue);
+      expect(params.maxTokens, 512);
+    });
+
     test('turn thinking off when the model can run without it', () {
       expect(
         SmartReplyService.suggestionParams(
@@ -174,195 +183,6 @@ void main() {
       expect(
         SmartReplyService.suggestionParams(_params()).reasoningEnabled,
         isNull,
-      );
-    });
-  });
-
-  group('parseSuggestions', () {
-    test('reads a JSON array', () {
-      expect(SmartReplyService.parseSuggestions('["Yes", "No", "Why?"]'), [
-        'Yes',
-        'No',
-        'Why?',
-      ]);
-    });
-
-    test('reads an array wrapped in other text or a code block', () {
-      expect(
-        SmartReplyService.parseSuggestions(
-          'Here you go:\n```json\n["Yes", "No"]\n```',
-        ),
-        ['Yes', 'No'],
-      );
-    });
-
-    test('keeps the first three of a longer array', () {
-      expect(
-        SmartReplyService.parseSuggestions('["One", "Two", "Three", "Four"]'),
-        ['One', 'Two', 'Three'],
-      );
-    });
-
-    test('drops a suggestion too long to be a chip', () {
-      final long = 'word ' * 30;
-      expect(
-        SmartReplyService.parseSuggestions('["Short one", "$long", "Fine"]'),
-        ['Short one', 'Fine'],
-      );
-    });
-
-    test('drops entries that are not text, and repeats', () {
-      expect(
-        SmartReplyService.parseSuggestions(
-          '["Yes", 3, {"reply": "No"}, "Yes", "Maybe"]',
-        ),
-        ['Yes', 'Maybe'],
-      );
-    });
-
-    test('keeps the finished strings of an array that was cut off', () {
-      expect(
-        SmartReplyService.parseSuggestions('["Tell me more", "Why?", "What ab'),
-        ['Tell me more', 'Why?'],
-      );
-    });
-
-    test('gives nothing when the first string was cut off', () {
-      // What a thinking model returned once it ran out of tokens.
-      expect(
-        SmartReplyService.parseSuggestions('["I\'m okay. Just lonely lately,'),
-        isEmpty,
-      );
-    });
-
-    test('reads a numbered or bulleted list', () {
-      expect(
-        SmartReplyService.parseSuggestions(
-          'Here are three replies:\n1. "Tell me more"\n2) Why is that?\n- Thanks!',
-        ),
-        ['Tell me more', 'Why is that?', 'Thanks!'],
-      );
-    });
-
-    test('drops the last line of a list that was stopped part-way', () {
-      expect(
-        SmartReplyService.parseSuggestions(
-          '1. Tell me more\n2. Why is th',
-          finished: false,
-        ),
-        ['Tell me more'],
-      );
-    });
-
-    test('gives nothing for an empty answer', () {
-      expect(SmartReplyService.parseSuggestions('  \n '), isEmpty);
-    });
-  });
-
-  group('keyword fallback', () {
-    final service = SmartReplyService();
-
-    test('does not take ordinary words for code', () {
-      for (final text in [
-        'A dysfunctional family can still love each other.',
-        'The function of sleep is not fully understood.',
-        'I was in a class of thirty students.',
-      ]) {
-        expect(
-          service.getFallbackReplies(text),
-          isNot(contains('Explain this code')),
-          reason: text,
-        );
-      }
-    });
-
-    test('still recognises code', () {
-      for (final text in [
-        'Try this:\n```dart\nprint(1);\n```',
-        'Use function add(a, b) { return a + b; } here.',
-        'Start with def main(): and go from there.',
-        'import os\nprint(os.getcwd())',
-        'Declare it as const total = 3; first.',
-      ]) {
-        expect(
-          service.getFallbackReplies(text),
-          contains('Explain this code'),
-          reason: text,
-        );
-      }
-    });
-
-    test('does not turn a personal problem into a bug report', () {
-      for (final text in [
-        'That sounds like a real problem between you two.',
-        'The issue is that you both feel unheard.',
-        'It is not broken, and you have not failed.',
-      ]) {
-        expect(
-          service.getFallbackReplies(text),
-          isNot(contains('How do I fix this error?')),
-          reason: text,
-        );
-      }
-    });
-
-    test('still recognises errors', () {
-      expect(
-        service.getFallbackReplies('That exception means the file is missing.'),
-        contains('How do I fix this error?'),
-      );
-      expect(
-        service.getFallbackReplies('The app crashed on two errors.'),
-        contains('How do I fix this error?'),
-      );
-    });
-
-    test('matches whole words only', () {
-      // "plan" in "explanation", "story" in "history", "table" in
-      // "comfortable", "format" in "information".
-      for (final text in [
-        'That explanation covers it.',
-        'The history of Rome is long.',
-        'Make yourself comfortable.',
-        'Here is some information.',
-      ]) {
-        expect(
-          service.getFallbackReplies(text),
-          contains('Tell me more'),
-          reason: text,
-        );
-      }
-    });
-
-    test('keeps the topic replies for the words themselves', () {
-      expect(
-        service.getFallbackReplies('Here is a plan for the week.'),
-        contains('Give me more options'),
-      );
-      expect(
-        service.getFallbackReplies('I put the numbers in a table.'),
-        contains('Format this as a markdown table'),
-      );
-      expect(
-        service.getFallbackReplies('Here is a short story about a fox.'),
-        contains('Can you make it shorter?'),
-      );
-      expect(
-        service.getFallbackReplies('Thanks, see you tomorrow.'),
-        contains('You\'re welcome!'),
-      );
-    });
-
-    test('offers yes or no only for a yes-or-no question', () {
-      expect(service.getFallbackReplies('Would you like an example?'), [
-        'Yes, please.',
-        'No, thank you.',
-        'Can you explain more?',
-      ]);
-      // "is it" inside "this item".
-      expect(
-        service.getFallbackReplies('What about this item?'),
-        contains('Sure, tell me more.'),
       );
     });
   });

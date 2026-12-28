@@ -129,6 +129,144 @@ abstract class AppLocalizations {
     Locale('zh', 'TW'),
   ];
 
+  /// No description provided for @setup_question.
+  ///
+  /// In en, this message translates to:
+  /// **'Where should your AI run?'**
+  String get setup_question;
+
+  /// No description provided for @setup_phone.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device'**
+  String get setup_phone;
+
+  /// No description provided for @setup_phone_detail.
+  ///
+  /// In en, this message translates to:
+  /// **'Download once and chat offline. No account needed.'**
+  String get setup_phone_detail;
+
+  /// No description provided for @setup_computer.
+  ///
+  /// In en, this message translates to:
+  /// **'On my computer'**
+  String get setup_computer;
+
+  /// No description provided for @setup_cloud.
+  ///
+  /// In en, this message translates to:
+  /// **'With a cloud provider'**
+  String get setup_cloud;
+
+  /// No description provided for @setup_later.
+  ///
+  /// In en, this message translates to:
+  /// **'Explore first'**
+  String get setup_later;
+
+  /// No description provided for @setup_start.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up AI'**
+  String get setup_start;
+
+  /// No description provided for @setup_browse.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse all models'**
+  String get setup_browse;
+
+  /// No description provided for @setup_download.
+  ///
+  /// In en, this message translates to:
+  /// **'Download & chat'**
+  String get setup_download;
+
+  /// No description provided for @setup_chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Start chatting'**
+  String get setup_chat;
+
+  /// No description provided for @setup_connect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect a server'**
+  String get setup_connect;
+
+  /// No description provided for @setup_highlight_offline_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Private & offline'**
+  String get setup_highlight_offline_title;
+
+  /// No description provided for @setup_highlight_offline_desc.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs directly on your device with no account required — works even in airplane mode.'**
+  String get setup_highlight_offline_desc;
+
+  /// No description provided for @setup_highlight_servers_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop or cloud anytime'**
+  String get setup_highlight_servers_title;
+
+  /// No description provided for @setup_highlight_servers_desc.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect Ollama, LM Studio, OpenRouter, Requesty, or any OpenAI-compatible server.'**
+  String get setup_highlight_servers_desc;
+
+  /// No description provided for @setup_highlight_multimodal_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice, images & documents'**
+  String get setup_highlight_multimodal_title;
+
+  /// No description provided for @setup_highlight_multimodal_desc.
+  ///
+  /// In en, this message translates to:
+  /// **'Talk hands-free with on-device speech, or attach photos and PDFs right in chat.'**
+  String get setup_highlight_multimodal_desc;
+
+  /// No description provided for @setup_highlight_tools_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Personas, memory & tools'**
+  String get setup_highlight_tools_title;
+
+  /// No description provided for @setup_highlight_tools_desc.
+  ///
+  /// In en, this message translates to:
+  /// **'Create custom assistants, save preferences across chats, and connect MCP tools.'**
+  String get setup_highlight_tools_desc;
+
+  /// No description provided for @setup_highlight_background_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Continues in the background'**
+  String get setup_highlight_background_title;
+
+  /// No description provided for @setup_highlight_background_desc.
+  ///
+  /// In en, this message translates to:
+  /// **'Feel free to switch apps while it finishes — progress stays in your notification bar.'**
+  String get setup_highlight_background_desc;
+
+  /// No description provided for @setup_notification_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your download running'**
+  String get setup_notification_title;
+
+  /// No description provided for @setup_notification_desc.
+  ///
+  /// In en, this message translates to:
+  /// **'LocalMind uses a notification to show download progress and keep your model downloading in the background if you switch apps.'**
+  String get setup_notification_desc;
+
   /// Application display name
   ///
   /// In en, this message translates to:
@@ -860,6 +998,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Processing prompt…'**
   String get processing_prompt_label;
+
+  /// Status shown while an on-device model is encoding an image, before the first token arrives.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing image…'**
+  String get processing_image_label;
 
   /// Status shown in the composer while the reply is streaming.
   ///
@@ -1940,6 +2084,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'History window'**
   String get context_length_desc;
+
+  /// Toggle label for automatic sliding history window
+  ///
+  /// In en, this message translates to:
+  /// **'Context shifting'**
+  String get context_sliding_title;
+
+  /// Description under the context shifting toggle
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically drop older messages while keeping the system prompt when the context fills up.'**
+  String get context_sliding_desc;
+
+  /// Label above recent-message limit chips for context shifting
+  ///
+  /// In en, this message translates to:
+  /// **'Recent messages to keep'**
+  String get context_history_limit_label;
+
+  /// Chip label meaning automatic token-budget sliding window
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get context_history_limit_auto;
+
+  /// Chip label for capping kept conversation messages
+  ///
+  /// In en, this message translates to:
+  /// **'{count} msgs'**
+  String context_history_limit_count(int count);
 
   /// Warning when MCP is disabled
   ///
@@ -7539,6 +7713,24 @@ abstract class AppLocalizations {
   /// **'Connect to an Automatic1111, Forge or SD.Next server started with --api. Its models draw images in image chats and picture tags.'**
   String get add_server_stable_diffusion_subtitle;
 
+  /// Local Dream server type card title
+  ///
+  /// In en, this message translates to:
+  /// **'Local Dream'**
+  String get server_type_local_dream;
+
+  /// Local Dream server type display
+  ///
+  /// In en, this message translates to:
+  /// **'Local Dream'**
+  String get server_type_local_dream_display;
+
+  /// Add server screen subtitle for Local Dream
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to Local Dream on this device (127.0.0.1:8808 in Host Mode or :8081) or over LAN for NPU/GPU image generation.'**
+  String get add_server_local_dream_subtitle;
+
   /// Section title for Stable Diffusion steps and size on the add server screen
   ///
   /// In en, this message translates to:
@@ -8138,6 +8330,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Model maximum: {tokens} tokens'**
   String on_device_context_length_limit(int tokens);
+
+  /// Shown below a thinking block when generation hit max tokens before emitting final answer text
+  ///
+  /// In en, this message translates to:
+  /// **'The model reached the max tokens limit while thinking and did not produce a final answer. Increase Max Tokens in chat settings or continue the reply.'**
+  String get thinking_only_max_tokens_notice;
+
+  /// Shown below a thinking block when generation finished with reasoning content and no final answer text
+  ///
+  /// In en, this message translates to:
+  /// **'The model finished thinking without producing a final answer. Try regenerating or increasing Max Tokens.'**
+  String get thinking_only_no_answer_notice;
+
+  /// Toggle label controlling whether a per-reply max token limit is sent
+  ///
+  /// In en, this message translates to:
+  /// **'Limit max tokens'**
+  String get limit_max_tokens;
+
+  /// Label shown in place of a numeric limit when max tokens limiting is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited'**
+  String get max_tokens_unlimited;
+
+  /// Description under the Limit max tokens toggle in Chat settings
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off to let the server or model decide when to stop instead of capping each reply.'**
+  String get limit_max_tokens_desc;
+
+  /// Title while an on-device model loads into memory
+  ///
+  /// In en, this message translates to:
+  /// **'Mounting {model}'**
+  String setup_mounting_title(String model);
+
+  /// Explanation while an on-device model loads into memory
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the model into memory. This can take a moment the first time.'**
+  String get setup_mounting_desc;
+
+  /// Title once an on-device model has loaded
+  ///
+  /// In en, this message translates to:
+  /// **'{model} is ready'**
+  String setup_mounted_title(String model);
+
+  /// Warning about slow responses on low-end devices
+  ///
+  /// In en, this message translates to:
+  /// **'On low-end devices it may feel a bit unresponsive at first. If it\'s too slow, try another model or use a local server.'**
+  String get setup_mounted_note;
+
+  /// Button that opens chat with the loaded model
+  ///
+  /// In en, this message translates to:
+  /// **'Try Chatting'**
+  String get setup_try_chatting;
 }
 
 class _AppLocalizationsDelegate

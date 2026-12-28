@@ -9,6 +9,7 @@ import 'package:localmind/core/providers/storage_providers.dart';
 import 'package:localmind/core/services/chat_background_service.dart';
 import 'package:localmind/features/chat/data/chat_service.dart';
 import 'package:localmind/features/chat/data/models/chat_parameters.dart';
+import 'package:localmind/features/chat/data/models/live_generation.dart';
 import 'package:localmind/features/chat/data/models/message.dart' show Message;
 import 'package:localmind/features/chat/data/tools/tool_definition.dart';
 import 'package:localmind/features/chat/data/tools/tool_grant.dart';
@@ -133,6 +134,42 @@ void main() {
     await chatService.finish();
     await _pump();
   });
+
+  for (final retry in [false, true]) {
+    test('an image processing event is shown until the first token on '
+        '${retry ? 'retry' : 'send'}', () async {
+      await notifier.loadConversation(_conversationA);
+      if (retry) {
+        await notifier.retryMessage('a-assistant');
+      } else {
+        await notifier.sendMessage('What is in this picture?');
+      }
+      await _pump();
+      chatService.controllers.last.add(
+        const ChatResponse(type: ChatResponseType.processingImage),
+      );
+      await _pump();
+
+      var state = container.read(chatProvider);
+      expect(state.liveGeneration?.isProcessingImage, isTrue);
+      expect(state.liveGeneration?.phase, LiveGenerationPhase.processingPrompt);
+      expect(state.liveGeneration?.firstTokenAt, isNull);
+      expect(state.streamingMessage?.isProcessing, isFalse);
+
+      chatService.emit('A kite.');
+      await _pump();
+
+      expect(
+        container.read(chatProvider).liveGeneration?.phase,
+        LiveGenerationPhase.generating,
+      );
+      await chatService.finish();
+      await _pump();
+      state = container.read(chatProvider);
+      expect(state.messages.last.content, 'A kite.');
+      expect(state.messages.last.isProcessing, isFalse);
+    });
+  }
 
   for (final retry in [false, true]) {
     test(
@@ -1022,6 +1059,184 @@ void main() {
       expect(bgService.stopCount, 1);
     },
   );
+
+  test(
+    'cancelGenerationFor closes pending approval for that chat and ignores late grants',
+    () async {
+      mcpTools.enabled = true;
+      await notifier.loadConversation(_conversationA);
+      container.read(chatMcpConfigProvider.notifier).setEnabled(true);
+      await notifier.sendMessage('Look it up.');
+
+      chatService.emitToolResult('lookup', null);
+      await chatService.finish();
+      await _pump();
+      final pending = pendingApproval();
+      expect(pending.isOpen, isTrue);
+
+      // Cancelling another chat leaves A's approval open.
+      await notifier.cancelGenerationFor(_conversationB.id);
+      expect(pending.isOpen, isTrue);
+
+      await notifier.cancelGenerationFor(_conversationA.id);
+      await _pump();
+
+      expect(pending.isOpen, isFalse);
+      expect(container.read(chatProvider).pendingToolApproval, isNull);
+      notifier.approveToolAlways(pending, everywhere: true);
+      expect(container.read(settingsProvider).autoApprovedTools, isEmpty);
+      expect(mcpTools.executed, isEmpty);
+    },
+  );
+
+  test(
+    'cancelAllGenerations closes pending approval and ignores late grants',
+    () async {
+      mcpTools.enabled = true;
+      await notifier.loadConversation(_conversationA);
+      container.read(chatMcpConfigProvider.notifier).setEnabled(true);
+      await notifier.sendMessage('Look it up.');
+
+      chatService.emitToolResult('lookup', null);
+      await chatService.finish();
+      await _pump();
+      final pending = pendingApproval();
+
+      await notifier.cancelAllGenerations();
+      await _pump();
+
+      expect(pending.isOpen, isFalse);
+      expect(container.read(chatProvider).pendingToolApproval, isNull);
+      notifier.approveToolAlways(pending, everywhere: true);
+      expect(container.read(settingsProvider).autoApprovedTools, isEmpty);
+      expect(mcpTools.executed, isEmpty);
+    },
+  );
+
+  test(
+    'clearConversation closes pending approval and ignores late grants',
+    () async {
+      mcpTools.enabled = true;
+      notifier.setTemporaryMode(true);
+      container.read(chatMcpConfigProvider.notifier).setEnabled(true);
+      await notifier.sendMessage('Look it up.');
+
+      chatService.emitToolResult('lookup', null);
+      await chatService.finish();
+      await _pump();
+      final pending = pendingApproval();
+
+      await notifier.clearConversation();
+      await _pump();
+
+      expect(pending.isOpen, isFalse);
+      expect(container.read(chatProvider).pendingToolApproval, isNull);
+      notifier.approveToolAlways(pending, everywhere: true);
+      expect(container.read(settingsProvider).autoApprovedTools, isEmpty);
+      expect(mcpTools.executed, isEmpty);
+    },
+  );
+
+  test(
+    'background reply does not pop approval dialog over another chat unless always accepted',
+    () async {
+      mcpTools
+        ..enabled = true
+        ..toolNames = ['lookup', 'fetch'];
+      container
+          .read(settingsProvider.notifier)
+          .setToolAutoApprovedInConversation(
+            _conversationA.id,
+            mcpTools.grantFor('fetch'),
+            true,
+          );
+
+      await notifier.loadConversation(_conversationA);
+      container.read(chatMcpConfigProvider.notifier).setEnabled(true);
+      await notifier.sendMessage('Run both.');
+
+      // Disable MCP flag before switching so A stays alive in background while
+      // its already-captured turn still finishes with tool calls.
+      container.read(chatMcpConfigProvider.notifier).setEnabled(false);
+      await notifier.loadConversation(_conversationB);
+      await _pump();
+
+      chatService.emitToolResult('lookup', null);
+      chatService.emitToolResult('fetch', null);
+      await chatService.finish();
+      await _pump();
+
+      // Unapproved `lookup` is rejected silently; pre-granted `fetch` runs.
+      expect(container.read(chatProvider).pendingToolApproval, isNull);
+      expect(mcpTools.executed, ['fetch']);
+    },
+  );
+
+  test(
+    'single approval timeout completes completer, clears state, and blocks late grants',
+    () async {
+      notifier.toolApprovalTimeout = const Duration(milliseconds: 40);
+      mcpTools.enabled = true;
+      await notifier.loadConversation(_conversationA);
+      container.read(chatMcpConfigProvider.notifier).setEnabled(true);
+      await notifier.sendMessage('Look it up.');
+
+      chatService.emitToolResult('lookup', null);
+      await chatService.finish();
+      await _pump();
+      final pending = pendingApproval();
+      var closed = false;
+      unawaited(pending.closed.then((_) => closed = true));
+
+      await Future<void>.delayed(const Duration(milliseconds: 70));
+      await _pump();
+
+      expect(pending.isOpen, isFalse);
+      expect(closed, isTrue);
+      expect(container.read(chatProvider).pendingToolApproval, isNull);
+      notifier.approveToolAlways(pending, everywhere: true);
+      expect(container.read(settingsProvider).autoApprovedTools, isEmpty);
+      expect(mcpTools.executed, isEmpty);
+    },
+  );
+
+  test(
+    'loadConversation forgets temporary chat grants without breaking background chats',
+    () async {
+      // Keep a persisted chat generating in the background.
+      await startReplyInA();
+
+      // Open a temporary chat? Note startNewConversation keeps A in background;
+      // verify temporary grants created before loadConversation are forgotten.
+      await notifier.startNewConversation();
+      mcpTools.enabled = true;
+      notifier.setTemporaryMode(true);
+      container.read(chatMcpConfigProvider.notifier).setEnabled(true);
+      await notifier.sendMessage('Look it up.');
+
+      chatService.emitToolResult('lookup', null);
+      await chatService.finish();
+      await _pump();
+      notifier.approveToolAlways(pendingApproval(), everywhere: false);
+      await _pump();
+      expect(container.read(temporaryChatToolGrantsProvider), isNotEmpty);
+
+      chatService.emit('Temp answer.');
+      await chatService.finish();
+      await _pump();
+
+      // Turn MCP off (or switch to B) and load B; temporary grants must clear
+      // while conversation A's background generation remains alive.
+      await notifier.loadConversation(_conversationB);
+      await _pump();
+
+      expect(container.read(temporaryChatToolGrantsProvider), isEmpty);
+      expect(
+        container.read(activeGenerationsProvider),
+        contains('conversation-a'),
+      );
+    },
+  );
 }
 
 Future<void> _pump() async {
@@ -1248,9 +1463,12 @@ class _TestMcpToolProvider implements ToolProvider {
     executed.add(name);
     executedArguments.add(args);
     final key = args['key'];
-    final result = name == 'fetch' ? 'Fetch result' : 'Lookup result';
     return ToolExecutionResult.success(
-      key == null ? result : '$result for $key',
+      name == 'fetch'
+          ? 'Fetch result'
+          : key == null
+          ? 'Lookup result'
+          : 'Lookup result for $key',
     );
   }
 }

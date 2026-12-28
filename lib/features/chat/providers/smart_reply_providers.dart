@@ -71,9 +71,7 @@ final smartRepliesProvider = FutureProvider<List<String>>((ref) async {
     // Ask with the chat exactly as its next message would send it, so the
     // server continues the prompt it already holds instead of reading the
     // whole chat again.
-    final prefix = await chatNotifier.nextTurnPrefix(
-      contextLength: chatParams.contextLength,
-    );
+    final prefix = await chatNotifier.nextTurnPrefix(params: chatParams);
     if (!ref.mounted) return [];
     if (ref.read(chatProvider.select((s) => s.isStreaming))) return [];
 

@@ -9,6 +9,83 @@ class AppLocalizationsPt extends AppLocalizations {
   AppLocalizationsPt([String locale = 'pt']) : super(locale);
 
   @override
+  String get setup_question => 'Onde executar a sua IA?';
+
+  @override
+  String get setup_phone => 'Neste dispositivo';
+
+  @override
+  String get setup_phone_detail =>
+      'Baixe uma vez e converse offline. Não é preciso criar conta.';
+
+  @override
+  String get setup_computer => 'No meu computador';
+
+  @override
+  String get setup_cloud => 'Com um provedor de nuvem';
+
+  @override
+  String get setup_later => 'Explorar primeiro';
+
+  @override
+  String get setup_start => 'Configurar IA';
+
+  @override
+  String get setup_browse => 'Ver todos os modelos';
+
+  @override
+  String get setup_download => 'Baixar e conversar';
+
+  @override
+  String get setup_chat => 'Iniciar conversa';
+
+  @override
+  String get setup_connect => 'Conectar um servidor';
+
+  @override
+  String get setup_highlight_offline_title => 'Privado e offline';
+
+  @override
+  String get setup_highlight_offline_desc =>
+      'Roda diretamente no seu dispositivo sem conta — funciona até no modo avião.';
+
+  @override
+  String get setup_highlight_servers_title =>
+      'Computador ou nuvem a qualquer hora';
+
+  @override
+  String get setup_highlight_servers_desc =>
+      'Conecte Ollama, LM Studio, OpenRouter, Requesty ou qualquer servidor compatível com OpenAI.';
+
+  @override
+  String get setup_highlight_multimodal_title => 'Voz, imagens e documentos';
+
+  @override
+  String get setup_highlight_multimodal_desc =>
+      'Converse por voz no dispositivo ou anexe fotos e PDFs diretamente no chat.';
+
+  @override
+  String get setup_highlight_tools_title => 'Personas, memória e ferramentas';
+
+  @override
+  String get setup_highlight_tools_desc =>
+      'Crie assistentes personalizados, salve preferências entre conversas e conecte ferramentas MCP.';
+
+  @override
+  String get setup_highlight_background_title => 'Continua em segundo plano';
+
+  @override
+  String get setup_highlight_background_desc =>
+      'Pode trocar de app enquanto termina — o progresso continua na barra de notificações.';
+
+  @override
+  String get setup_notification_title => 'Mantenha o download ativo';
+
+  @override
+  String get setup_notification_desc =>
+      'O LocalMind usa uma notificação para mostrar o progresso e manter o download do modelo em segundo plano se você trocar de app.';
+
+  @override
   String get app_name => 'LocalMind';
 
   @override
@@ -410,6 +487,9 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get processing_prompt_label => 'Processando prompt…';
+
+  @override
+  String get processing_image_label => 'Processando imagem…';
 
   @override
   String get generating_label => 'Gerando…';
@@ -999,6 +1079,24 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get context_length_desc => 'Janela de histórico';
+
+  @override
+  String get context_sliding_title => 'Context shifting';
+
+  @override
+  String get context_sliding_desc =>
+      'Automatically drop older messages while keeping the system prompt when the context fills up.';
+
+  @override
+  String get context_history_limit_label => 'Recent messages to keep';
+
+  @override
+  String get context_history_limit_auto => 'Auto';
+
+  @override
+  String context_history_limit_count(int count) {
+    return '$count msgs';
+  }
 
   @override
   String get mcp_disabled_warning =>
@@ -4162,6 +4260,16 @@ class AppLocalizationsPt extends AppLocalizations {
       'Conecte-se a um servidor Automatic1111, Forge ou SD.Next iniciado com --api. Os modelos dele geram imagens em chats com imagens e em tags de imagem.';
 
   @override
+  String get server_type_local_dream => 'Local Dream';
+
+  @override
+  String get server_type_local_dream_display => 'Local Dream';
+
+  @override
+  String get add_server_local_dream_subtitle =>
+      'Connect to Local Dream on this device (127.0.0.1:8808 in Host Mode or :8081) or over LAN for NPU/GPU image generation.';
+
+  @override
   String get stable_diffusion_options => 'Opções de imagem';
 
   @override
@@ -4517,4 +4625,43 @@ class AppLocalizationsPt extends AppLocalizations {
   String on_device_context_length_limit(int tokens) {
     return 'Model maximum: $tokens tokens';
   }
+
+  @override
+  String get thinking_only_max_tokens_notice =>
+      'The model reached the max tokens limit while thinking and did not produce a final answer. Increase Max Tokens in chat settings or continue the reply.';
+
+  @override
+  String get thinking_only_no_answer_notice =>
+      'The model finished thinking without producing a final answer. Try regenerating or increasing Max Tokens.';
+
+  @override
+  String get limit_max_tokens => 'Limit max tokens';
+
+  @override
+  String get max_tokens_unlimited => 'Unlimited';
+
+  @override
+  String get limit_max_tokens_desc =>
+      'Turn off to let the server or model decide when to stop instead of capping each reply.';
+
+  @override
+  String setup_mounting_title(String model) {
+    return 'Carregando $model';
+  }
+
+  @override
+  String get setup_mounting_desc =>
+      'Carregando o modelo na memória. Na primeira vez pode demorar um pouco.';
+
+  @override
+  String setup_mounted_title(String model) {
+    return '$model está pronto';
+  }
+
+  @override
+  String get setup_mounted_note =>
+      'Em aparelhos mais simples, pode parecer um pouco lento no início. Se ficar lento demais, tente outro modelo ou use um servidor local.';
+
+  @override
+  String get setup_try_chatting => 'Experimentar o chat';
 }

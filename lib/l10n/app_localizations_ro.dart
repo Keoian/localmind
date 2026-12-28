@@ -9,6 +9,82 @@ class AppLocalizationsRo extends AppLocalizations {
   AppLocalizationsRo([String locale = 'ro']) : super(locale);
 
   @override
+  String get setup_question => 'Unde vrei să ruleze AI-ul?';
+
+  @override
+  String get setup_phone => 'Pe acest dispozitiv';
+
+  @override
+  String get setup_phone_detail =>
+      'Descarcă o singură dată și discută offline. Nu ai nevoie de cont.';
+
+  @override
+  String get setup_computer => 'Pe computerul meu';
+
+  @override
+  String get setup_cloud => 'La un furnizor cloud';
+
+  @override
+  String get setup_later => 'Explorează mai întâi';
+
+  @override
+  String get setup_start => 'Configurează AI';
+
+  @override
+  String get setup_browse => 'Vezi toate modelele';
+
+  @override
+  String get setup_download => 'Descarcă și discută';
+
+  @override
+  String get setup_chat => 'Începe conversația';
+
+  @override
+  String get setup_connect => 'Conectează un server';
+
+  @override
+  String get setup_highlight_offline_title => 'Privat și offline';
+
+  @override
+  String get setup_highlight_offline_desc =>
+      'Rulează direct pe dispozitiv fără cont — funcționează chiar și în modul avion.';
+
+  @override
+  String get setup_highlight_servers_title => 'Desktop sau cloud oricând';
+
+  @override
+  String get setup_highlight_servers_desc =>
+      'Conectează Ollama, LM Studio, OpenRouter, Requesty sau orice server compatibil OpenAI.';
+
+  @override
+  String get setup_highlight_multimodal_title => 'Voce, imagini și documente';
+
+  @override
+  String get setup_highlight_multimodal_desc =>
+      'Vorbește hands-free cu voce pe dispozitiv sau atașează fotografii și PDF-uri direct în chat.';
+
+  @override
+  String get setup_highlight_tools_title => 'Persoane, memorie și unelte';
+
+  @override
+  String get setup_highlight_tools_desc =>
+      'Creează asistenți personalizați, păstrează preferințele între discuții și conectează unelte MCP.';
+
+  @override
+  String get setup_highlight_background_title => 'Continuă în fundal';
+
+  @override
+  String get setup_highlight_background_desc =>
+      'Poți folosi alte aplicații cât timp se descarcă — progresul rămâne în bara de notificări.';
+
+  @override
+  String get setup_notification_title => 'Păstrează descărcarea activă';
+
+  @override
+  String get setup_notification_desc =>
+      'LocalMind folosește o notificare pentru a afișa progresul și a continua descărcarea modelului în fundal dacă schimbi aplicația.';
+
+  @override
   String get app_name => 'LocalMind';
 
   @override
@@ -416,6 +492,9 @@ class AppLocalizationsRo extends AppLocalizations {
 
   @override
   String get processing_prompt_label => 'Se procesează promptul…';
+
+  @override
+  String get processing_image_label => 'Se procesează imaginea…';
 
   @override
   String get generating_label => 'Se generează…';
@@ -1005,6 +1084,24 @@ class AppLocalizationsRo extends AppLocalizations {
 
   @override
   String get context_length_desc => 'Fereastra istoricului';
+
+  @override
+  String get context_sliding_title => 'Context shifting';
+
+  @override
+  String get context_sliding_desc =>
+      'Automatically drop older messages while keeping the system prompt when the context fills up.';
+
+  @override
+  String get context_history_limit_label => 'Recent messages to keep';
+
+  @override
+  String get context_history_limit_auto => 'Auto';
+
+  @override
+  String context_history_limit_count(int count) {
+    return '$count msgs';
+  }
 
   @override
   String get mcp_disabled_warning =>
@@ -4164,6 +4261,16 @@ class AppLocalizationsRo extends AppLocalizations {
       'Conectează-te la un server Automatic1111, Forge sau SD.Next pornit cu --api. Modelele sale generează imagini în conversațiile cu imagini și prin etichetele pentru imagini.';
 
   @override
+  String get server_type_local_dream => 'Local Dream';
+
+  @override
+  String get server_type_local_dream_display => 'Local Dream';
+
+  @override
+  String get add_server_local_dream_subtitle =>
+      'Connect to Local Dream on this device (127.0.0.1:8808 in Host Mode or :8081) or over LAN for NPU/GPU image generation.';
+
+  @override
   String get stable_diffusion_options => 'Opțiuni pentru imagini';
 
   @override
@@ -4521,4 +4628,43 @@ class AppLocalizationsRo extends AppLocalizations {
   String on_device_context_length_limit(int tokens) {
     return 'Model maximum: $tokens tokens';
   }
+
+  @override
+  String get thinking_only_max_tokens_notice =>
+      'The model reached the max tokens limit while thinking and did not produce a final answer. Increase Max Tokens in chat settings or continue the reply.';
+
+  @override
+  String get thinking_only_no_answer_notice =>
+      'The model finished thinking without producing a final answer. Try regenerating or increasing Max Tokens.';
+
+  @override
+  String get limit_max_tokens => 'Limit max tokens';
+
+  @override
+  String get max_tokens_unlimited => 'Unlimited';
+
+  @override
+  String get limit_max_tokens_desc =>
+      'Turn off to let the server or model decide when to stop instead of capping each reply.';
+
+  @override
+  String setup_mounting_title(String model) {
+    return 'Se încarcă $model';
+  }
+
+  @override
+  String get setup_mounting_desc =>
+      'Modelul se încarcă în memorie. Prima dată poate dura puțin.';
+
+  @override
+  String setup_mounted_title(String model) {
+    return '$model este gata';
+  }
+
+  @override
+  String get setup_mounted_note =>
+      'Pe dispozitivele mai slabe, la început poate răspunde greu. Dacă este prea lent, încearcă alt model sau folosește un server local.';
+
+  @override
+  String get setup_try_chatting => 'Încearcă chatul';
 }

@@ -5,7 +5,7 @@ import 'package:localmind/core/models/enums.dart';
 import 'package:localmind/core/theme/colors.dart';
 import 'package:localmind/features/chat/data/models/message.dart';
 import 'package:localmind/features/chat/views/components/processing_indicator.dart';
-import 'package:localmind/features/chat/views/components/typing_indicator.dart';
+import 'package:localmind/features/chat/views/components/awaiting_reply_indicator.dart';
 import 'package:localmind/features/chat/views/components/reasoning_widget.dart';
 import 'package:localmind/features/chat/views/components/message_action_bar.dart';
 import 'package:localmind/features/chat/views/components/message_actions_sheet.dart';
@@ -14,6 +14,7 @@ import 'package:localmind/features/chat/views/components/reply_cost_badge.dart';
 import 'markdown/themed_gpt_markdown.dart';
 import 'tool_bubble/tool_timeline.dart';
 import 'chat_error_display.dart';
+import 'thinking_only_notice.dart';
 import 'attachment_list.dart';
 import 'picture_tag_content.dart';
 import 'package:localmind/core/services/generated_image_files.dart';
@@ -95,7 +96,7 @@ class AssistantBubble extends StatelessWidget {
           if (isStreaming && message.content.isEmpty && message.isProcessing)
             const ProcessingIndicator()
           else if (isStreaming && message.content.isEmpty)
-            const TypingIndicator()
+            const AwaitingReplyIndicator()
           else if (isStreaming)
             _StreamingContent(message: message, isDark: isDark)
           else if (message.content.isEmpty &&
@@ -118,7 +119,13 @@ class AssistantBubble extends StatelessWidget {
               isDark: isDark,
             )
           else if (message.content.trim().isNotEmpty)
-            MarkdownContent(content: message.content, isDark: isDark),
+            MarkdownContent(content: message.content, isDark: isDark)
+          else if ((message.reasoningContent?.trim().isNotEmpty ?? false) &&
+              !imageOnly &&
+              !imageError &&
+              message.status != MessageStatus.error &&
+              (message.toolEvents?.isEmpty ?? true))
+            ThinkingOnlyNotice(hitTokenLimit: message.stopReason == 'length'),
           if (trailingAttachments.isNotEmpty)
             AttachmentList(paths: trailingAttachments, isUser: false),
           if (message.status == MessageStatus.error &&

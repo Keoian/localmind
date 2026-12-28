@@ -9,6 +9,81 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get setup_question => 'AI をどこで実行しますか？';
+
+  @override
+  String get setup_phone => 'このデバイス';
+
+  @override
+  String get setup_phone_detail => '一度ダウンロードすればオフラインでチャットできます。アカウントは不要です。';
+
+  @override
+  String get setup_computer => '自分のパソコン';
+
+  @override
+  String get setup_cloud => 'クラウドサービス';
+
+  @override
+  String get setup_later => 'まずはアプリを見る';
+
+  @override
+  String get setup_start => 'AI を設定';
+
+  @override
+  String get setup_browse => 'すべてのモデルを見る';
+
+  @override
+  String get setup_download => 'ダウンロードしてチャット';
+
+  @override
+  String get setup_chat => 'チャットを始める';
+
+  @override
+  String get setup_connect => 'サーバーに接続';
+
+  @override
+  String get setup_highlight_offline_title => 'プライベート＆オフライン';
+
+  @override
+  String get setup_highlight_offline_desc =>
+      'アカウント不要で端末上で直接動作します。機内モードでも利用できます。';
+
+  @override
+  String get setup_highlight_servers_title => 'いつでもPCやクラウドに切替';
+
+  @override
+  String get setup_highlight_servers_desc =>
+      'Ollama、LM Studio、OpenRouter、Requesty、OpenAI互換サーバーに接続できます。';
+
+  @override
+  String get setup_highlight_multimodal_title => '音声・画像・ドキュメント';
+
+  @override
+  String get setup_highlight_multimodal_desc =>
+      'オンデバイス音声でハンズフリー会話でき、写真やPDFもチャットに添付できます。';
+
+  @override
+  String get setup_highlight_tools_title => 'ペルソナ・メモリ・ツール';
+
+  @override
+  String get setup_highlight_tools_desc =>
+      'カスタムアシスタントを作成し、好みを記憶させ、MCPツールを連携できます。';
+
+  @override
+  String get setup_highlight_background_title => 'バックグラウンドで続行';
+
+  @override
+  String get setup_highlight_background_desc =>
+      'ダウンロード中に他のアプリへ切り替えても大丈夫。進捗は通知バーに表示されます。';
+
+  @override
+  String get setup_notification_title => 'ダウンロードを継続するために';
+
+  @override
+  String get setup_notification_desc =>
+      'LocalMindはダウンロードの進捗を表示し、別のアプリへ切り替えてもバックグラウンドで継続するために通知を使用します。';
+
+  @override
   String get app_name => 'LocalMind';
 
   @override
@@ -403,6 +478,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get processing_prompt_label => 'プロンプトを処理中…';
+
+  @override
+  String get processing_image_label => '画像を処理中…';
 
   @override
   String get generating_label => '生成中…';
@@ -978,6 +1056,24 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get context_length_desc => '履歴ウィンドウ';
+
+  @override
+  String get context_sliding_title => 'Context shifting';
+
+  @override
+  String get context_sliding_desc =>
+      'Automatically drop older messages while keeping the system prompt when the context fills up.';
+
+  @override
+  String get context_history_limit_label => 'Recent messages to keep';
+
+  @override
+  String get context_history_limit_auto => 'Auto';
+
+  @override
+  String context_history_limit_count(int count) {
+    return '$count msgs';
+  }
 
   @override
   String get mcp_disabled_warning => 'MCPはグローバルで無効化されています。設定画面から有効化して使用してください。';
@@ -4039,6 +4135,16 @@ class AppLocalizationsJa extends AppLocalizations {
       '--api を付けて起動した Automatic1111、Forge、または SD.Next サーバーに接続します。これらのモデルは画像チャットや画像タグで画像を生成します。';
 
   @override
+  String get server_type_local_dream => 'Local Dream';
+
+  @override
+  String get server_type_local_dream_display => 'Local Dream';
+
+  @override
+  String get add_server_local_dream_subtitle =>
+      'Connect to Local Dream on this device (127.0.0.1:8808 in Host Mode or :8081) or over LAN for NPU/GPU image generation.';
+
+  @override
   String get stable_diffusion_options => '画像オプション';
 
   @override
@@ -4385,4 +4491,42 @@ class AppLocalizationsJa extends AppLocalizations {
   String on_device_context_length_limit(int tokens) {
     return 'Model maximum: $tokens tokens';
   }
+
+  @override
+  String get thinking_only_max_tokens_notice =>
+      'The model reached the max tokens limit while thinking and did not produce a final answer. Increase Max Tokens in chat settings or continue the reply.';
+
+  @override
+  String get thinking_only_no_answer_notice =>
+      'The model finished thinking without producing a final answer. Try regenerating or increasing Max Tokens.';
+
+  @override
+  String get limit_max_tokens => 'Limit max tokens';
+
+  @override
+  String get max_tokens_unlimited => 'Unlimited';
+
+  @override
+  String get limit_max_tokens_desc =>
+      'Turn off to let the server or model decide when to stop instead of capping each reply.';
+
+  @override
+  String setup_mounting_title(String model) {
+    return '$model をマウント中';
+  }
+
+  @override
+  String get setup_mounting_desc => 'モデルをメモリに読み込んでいます。初回は少し時間がかかることがあります。';
+
+  @override
+  String setup_mounted_title(String model) {
+    return '$model の準備ができました';
+  }
+
+  @override
+  String get setup_mounted_note =>
+      '性能の低い端末では、最初は反応が鈍く感じることがあります。遅すぎる場合は、別のモデルを試すか、ローカルサーバーを使ってください。';
+
+  @override
+  String get setup_try_chatting => 'チャットを試す';
 }

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'l10n/app_localizations.dart';
 
+import 'bootstrap/first_chat_setup.dart';
 import 'core/models/enums.dart';
 import 'core/providers/app_providers.dart';
 import 'core/routes/app_routes.dart';
@@ -14,6 +15,7 @@ import 'core/utils/locale_utils.dart';
 import 'core/widgets/android_assistant_invocation_host.dart';
 import 'core/widgets/app_update_host.dart';
 import 'core/widgets/non_fatal_error_host.dart';
+import 'core/widgets/system_bars_style.dart';
 import 'features/chat/providers/chat_providers.dart';
 import 'features/conversations/providers/conversation_providers.dart' as conv;
 import 'features/chat/views/chat_screen.dart';
@@ -71,12 +73,12 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(
-        path: AppRoutes.onboarding,
+        path: AppRoutes.onboardingLanguage,
         pageBuilder: (context, state) =>
             const MaterialPage(child: OnboardingLanguageScreen()),
       ),
       GoRoute(
-        path: AppRoutes.onboardingServerType,
+        path: AppRoutes.onboarding,
         pageBuilder: (context, state) =>
             const MaterialPage(child: OnboardingServerTypeScreen()),
       ),
@@ -91,11 +93,19 @@ final routerProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
-      GoRoute(
-        path: AppRoutes.onboardingModelDownload,
-        pageBuilder: (context, state) =>
-            const MaterialPage(child: OnboardingModelDownloadScreen()),
-      ),
+      for (final path in [
+        AppRoutes.onboardingModelDownload,
+        AppRoutes.setupModel,
+      ])
+        GoRoute(
+          path: path,
+          pageBuilder: (context, state) => MaterialPage(
+            child: OnboardingModelDownloadScreen(
+              returning: path == AppRoutes.setupModel,
+              onReady: (id) => ref.read(firstChatSetupProvider).activate(id),
+            ),
+          ),
+        ),
       GoRoute(
         path: AppRoutes.onboardingTheme,
         pageBuilder: (context, state) =>
@@ -134,9 +144,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: AppRoutes.addServer,
             pageBuilder: (context, state) {
               final server = state.extra as Server?;
+              final activateOnSave =
+                  state.uri.queryParameters['activate'] == 'true';
               return MaterialPage(
                 child: ShellBackScope(
-                  child: AddServerScreen(editServer: server),
+                  child: AddServerScreen(
+                    editServer: server,
+                    activateOnSave: activateOnSave,
+                  ),
                 ),
               );
             },
@@ -319,7 +334,9 @@ class App extends ConsumerWidget {
             return const Locale('en');
           },
           builder: (context, child) {
-            return NonFatalErrorHost(child: ShadAppBuilder(child: child!));
+            return SystemBarsStyle(
+              child: NonFatalErrorHost(child: ShadAppBuilder(child: child!)),
+            );
           },
         );
       },

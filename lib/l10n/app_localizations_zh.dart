@@ -9,6 +9,78 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get setup_question => '你想在哪里运行 AI？';
+
+  @override
+  String get setup_phone => '在此设备上';
+
+  @override
+  String get setup_phone_detail => '下载一次即可离线聊天，无需账号。';
+
+  @override
+  String get setup_computer => '在我的电脑上';
+
+  @override
+  String get setup_cloud => '使用云服务';
+
+  @override
+  String get setup_later => '先探索一下';
+
+  @override
+  String get setup_start => '设置 AI';
+
+  @override
+  String get setup_browse => '浏览所有模型';
+
+  @override
+  String get setup_download => '下载并聊天';
+
+  @override
+  String get setup_chat => '开始聊天';
+
+  @override
+  String get setup_connect => '连接服务器';
+
+  @override
+  String get setup_highlight_offline_title => '私密离线运行';
+
+  @override
+  String get setup_highlight_offline_desc => '无需账号，直接在设备本地运行，飞行模式下也能正常聊天。';
+
+  @override
+  String get setup_highlight_servers_title => '随时连接电脑或云端';
+
+  @override
+  String get setup_highlight_servers_desc =>
+      '支持连接 Ollama、LM Studio、OpenRouter、Requesty 或任意 OpenAI 兼容服务。';
+
+  @override
+  String get setup_highlight_multimodal_title => '语音、图片与文档';
+
+  @override
+  String get setup_highlight_multimodal_desc =>
+      '支持本地语音免提对话，也可在聊天中直接发送照片和 PDF 文档。';
+
+  @override
+  String get setup_highlight_tools_title => '角色、记忆与工具';
+
+  @override
+  String get setup_highlight_tools_desc => '自定义专属助手、跨对话记住偏好，并接入各类 MCP 工具。';
+
+  @override
+  String get setup_highlight_background_title => '后台持续下载';
+
+  @override
+  String get setup_highlight_background_desc => '下载期间可随时切换其他应用，进度会在通知栏持续显示。';
+
+  @override
+  String get setup_notification_title => '保持后台下载';
+
+  @override
+  String get setup_notification_desc =>
+      'LocalMind 使用通知来显示下载进度，并在您切换应用时保持模型在后台继续下载。';
+
+  @override
   String get app_name => 'LocalMind';
 
   @override
@@ -400,6 +472,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get processing_prompt_label => '正在处理提示词…';
+
+  @override
+  String get processing_image_label => '正在处理图片…';
 
   @override
   String get generating_label => '正在生成…';
@@ -969,6 +1044,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get context_length_desc => '历史窗口';
+
+  @override
+  String get context_sliding_title => 'Context shifting';
+
+  @override
+  String get context_sliding_desc =>
+      'Automatically drop older messages while keeping the system prompt when the context fills up.';
+
+  @override
+  String get context_history_limit_label => 'Recent messages to keep';
+
+  @override
+  String get context_history_limit_auto => 'Auto';
+
+  @override
+  String context_history_limit_count(int count) {
+    return '$count msgs';
+  }
 
   @override
   String get mcp_disabled_warning => 'MCP 已在全局被禁用。请在设置中启用以使用这些功能。';
@@ -3992,6 +4085,16 @@ class AppLocalizationsZh extends AppLocalizations {
       '连接到使用 --api 启动的 Automatic1111、Forge 或 SD.Next 服务器。其模型可在图像聊天和 [picture] 标签中绘制图像。';
 
   @override
+  String get server_type_local_dream => 'Local Dream';
+
+  @override
+  String get server_type_local_dream_display => 'Local Dream';
+
+  @override
+  String get add_server_local_dream_subtitle =>
+      'Connect to Local Dream on this device (127.0.0.1:8808 in Host Mode or :8081) or over LAN for NPU/GPU image generation.';
+
+  @override
   String get stable_diffusion_options => '图像选项';
 
   @override
@@ -4335,11 +4438,120 @@ class AppLocalizationsZh extends AppLocalizations {
   String on_device_context_length_limit(int tokens) {
     return 'Model maximum: $tokens tokens';
   }
+
+  @override
+  String get thinking_only_max_tokens_notice =>
+      'The model reached the max tokens limit while thinking and did not produce a final answer. Increase Max Tokens in chat settings or continue the reply.';
+
+  @override
+  String get thinking_only_no_answer_notice =>
+      'The model finished thinking without producing a final answer. Try regenerating or increasing Max Tokens.';
+
+  @override
+  String get limit_max_tokens => 'Limit max tokens';
+
+  @override
+  String get max_tokens_unlimited => 'Unlimited';
+
+  @override
+  String get limit_max_tokens_desc =>
+      'Turn off to let the server or model decide when to stop instead of capping each reply.';
+
+  @override
+  String setup_mounting_title(String model) {
+    return '正在挂载 $model';
+  }
+
+  @override
+  String get setup_mounting_desc => '正在将模型载入内存，首次加载可能需要一点时间。';
+
+  @override
+  String setup_mounted_title(String model) {
+    return '$model 已就绪';
+  }
+
+  @override
+  String get setup_mounted_note => '在低端设备上，刚开始可能会有些卡顿。如果太慢，可以换一个模型，或使用本地服务器。';
+
+  @override
+  String get setup_try_chatting => '试着聊聊';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
 class AppLocalizationsZhTw extends AppLocalizationsZh {
   AppLocalizationsZhTw() : super('zh_TW');
+
+  @override
+  String get setup_question => '你想在哪裡執行 AI？';
+
+  @override
+  String get setup_phone => '在此裝置上';
+
+  @override
+  String get setup_phone_detail => '下載一次即可離線聊天，不需要帳號。';
+
+  @override
+  String get setup_computer => '在我的電腦上';
+
+  @override
+  String get setup_cloud => '使用雲端服務';
+
+  @override
+  String get setup_later => '先逛逛';
+
+  @override
+  String get setup_start => '設定 AI';
+
+  @override
+  String get setup_browse => '瀏覽所有模型';
+
+  @override
+  String get setup_download => '下載並聊天';
+
+  @override
+  String get setup_chat => '開始聊天';
+
+  @override
+  String get setup_connect => '連接伺服器';
+
+  @override
+  String get setup_highlight_offline_title => '私密離線執行';
+
+  @override
+  String get setup_highlight_offline_desc => '無需帳號，直接在裝置本地執行，飛航模式下也能正常聊天。';
+
+  @override
+  String get setup_highlight_servers_title => '隨時連接電腦或雲端';
+
+  @override
+  String get setup_highlight_servers_desc =>
+      '支援連接 Ollama、LM Studio、OpenRouter、Requesty 或任何 OpenAI 相容服務。';
+
+  @override
+  String get setup_highlight_multimodal_title => '語音、圖片與文件';
+
+  @override
+  String get setup_highlight_multimodal_desc =>
+      '支援本機語音免持對話，也能在聊天中直接附加照片和 PDF 文件。';
+
+  @override
+  String get setup_highlight_tools_title => '角色、記憶與工具';
+
+  @override
+  String get setup_highlight_tools_desc => '建立自訂助手、跨對話記住偏好，並串接各種 MCP 工具。';
+
+  @override
+  String get setup_highlight_background_title => '背景持續下載';
+
+  @override
+  String get setup_highlight_background_desc => '下載期間可隨時切換其他應用程式，進度會持續顯示於通知列。';
+
+  @override
+  String get setup_notification_title => '保持背景下載';
+
+  @override
+  String get setup_notification_desc =>
+      'LocalMind 使用通知來顯示下載進度，並在您切換應用程式時讓模型於背景持續下載。';
 
   @override
   String get app_name => 'LocalMind';
@@ -4733,6 +4945,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get processing_prompt_label => '正在處理提示…';
+
+  @override
+  String get processing_image_label => '正在處理圖片…';
 
   @override
   String get generating_label => '正在生成…';
@@ -8554,4 +8769,23 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get tts_accent_uk => '英式英語';
+
+  @override
+  String setup_mounting_title(String model) {
+    return '正在掛載 $model';
+  }
+
+  @override
+  String get setup_mounting_desc => '正在將模型載入記憶體，首次載入可能需要一點時間。';
+
+  @override
+  String setup_mounted_title(String model) {
+    return '$model 已就緒';
+  }
+
+  @override
+  String get setup_mounted_note => '在低階裝置上，剛開始可能會有些卡頓。如果太慢，可以換一個模型，或使用本機伺服器。';
+
+  @override
+  String get setup_try_chatting => '試著聊聊';
 }

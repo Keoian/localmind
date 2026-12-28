@@ -20,7 +20,6 @@ import '../../../core/providers/storage_providers.dart';
 import '../data/imported_gguf_model_repository.dart';
 import '../data/imported_litert_model_repository.dart';
 import '../data/download_operation_store.dart';
-import '../data/download_task_gateway.dart';
 import '../data/gguf_diagnostics.dart';
 import '../data/models/on_device_model.dart';
 import '../data/notification_permission_service.dart';
@@ -83,7 +82,6 @@ final importedGgufModelRepositoryProvider =
         ref.read(sharedPreferencesProvider),
         ref.read(dioProvider),
         operations: ref.read(downloadOperationStoreProvider),
-        gateway: FileDownloaderGateway(),
         wifiOnly: () => ref.read(settingsProvider).downloadOverWifiOnly,
         currentToken: () => ref.read(settingsProvider).huggingFaceToken,
       );
@@ -95,7 +93,6 @@ final importedLitertModelRepositoryProvider =
         ref.read(sharedPreferencesProvider),
         ref.read(dioProvider),
         operations: ref.read(downloadOperationStoreProvider),
-        gateway: FileDownloaderGateway(),
         wifiOnly: () => ref.read(settingsProvider).downloadOverWifiOnly,
         currentToken: () => ref.read(settingsProvider).huggingFaceToken,
       );
@@ -822,9 +819,15 @@ class OnDeviceEngineNotifier extends Notifier<OnDeviceEngineState> {
         }
 
         if (model.isImported) {
-          await ref
-              .read(importedGgufModelsProvider.notifier)
-              .deleteModel(model.id);
+          if (model.runtime == OnDeviceModelRuntime.llamaCpp) {
+            await ref
+                .read(importedGgufModelsProvider.notifier)
+                .deleteModel(model.id);
+          } else {
+            await ref
+                .read(importedLitertModelsProvider.notifier)
+                .deleteModel(model.id);
+          }
         } else if (model.runtime == OnDeviceModelRuntime.mlx) {
           await _mlxService.deleteModel(model.id);
         } else {

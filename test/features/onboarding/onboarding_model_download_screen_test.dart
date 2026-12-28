@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:localmind/core/device/device_memory_service.dart';
@@ -17,6 +18,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 Widget _createTestWidget({
   Set<String> downloadedModels = const {},
   Map<String, DownloadProgressInfo> downloadStates = const {},
+  ThemeData? theme,
 }) {
   return ProviderScope(
     overrides: [
@@ -35,10 +37,11 @@ Widget _createTestWidget({
     child: ShadTheme(
       data: AppTheme.lightShadTheme,
       child: MaterialApp(
+        theme: theme,
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const OnboardingModelDownloadScreen(),
+        home: OnboardingModelDownloadScreen(onReady: (_) async {}),
       ),
     ),
   );
@@ -59,7 +62,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'shows warning dialog when user presses Continue without downloaded model',
+    'shows warning dialog when user skips setup without downloaded model',
     (tester) async {
       await tester.pumpWidget(_createTestWidget());
       await tester.pumpAndSettle();
@@ -67,7 +70,9 @@ void main() {
       // Verify Skip button in AppBar
       expect(find.text('Skip'), findsOneWidget);
 
-      // Verify hint above continue button
+      await tester.tap(find.text('Browse all models'));
+      await tester.pumpAndSettle();
+      // Verify hint in the catalog
       expect(
         find.text(
           'At least one downloaded model is required for on-device chat.',
@@ -75,10 +80,8 @@ void main() {
         findsOneWidget,
       );
 
-      // Tap Continue
-      final continueButton = find.widgetWithText(ShadButton, 'Continue');
-      expect(continueButton, findsOneWidget);
-      await tester.tap(continueButton);
+      expect(find.text('Continue'), findsNothing);
+      await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
 
       // Verify warning dialog is shown
@@ -104,22 +107,38 @@ void main() {
   );
 
   testWidgets(
-    'shows in-progress dialog when user presses Continue during active download',
+    'shows in-progress dialog when user skips setup during active download',
     (tester) async {
       final downloadStates = <String, DownloadProgressInfo>{
-        'qwen-3-0.6b': const DownloadProgressInfo(
-          modelId: 'qwen-3-0.6b',
+        'qwen3-0.6b': const DownloadProgressInfo(
+          modelId: 'qwen3-0.6b',
           status: DownloadStatus.running,
           progress: 0.45,
           bytesPerSecond: 2500000,
         ),
       };
 
+      // The download slideshow animates forever; keep pumpAndSettle usable.
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
       await tester.pumpWidget(
         _createTestWidget(downloadStates: downloadStates),
       );
       await tester.pumpAndSettle();
 
+      // Skipping straight from the download tour warns about the transfer.
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      expect(find.text('Download in Progress'), findsOneWidget);
+      await tester.tap(find.text('Wait'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Browse all models'));
+      await tester.pumpAndSettle();
       // Hint should NOT be shown when download is active
       expect(
         find.text(
@@ -128,9 +147,7 @@ void main() {
         findsNothing,
       );
 
-      // Tap Continue
-      final continueButton = find.widgetWithText(ShadButton, 'Continue');
-      await tester.tap(continueButton);
+      await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
 
       // Verify download in-progress dialog is shown
@@ -151,4 +168,39 @@ void main() {
       expect(find.byType(OnboardingModelWarningDialog), findsNothing);
     },
   );
+
+  for (final (name, theme) in [
+    ('light', AppTheme.lightTheme),
+    ('dark', AppTheme.darkTheme),
+    ('claude', AppTheme.claudeTheme),
+  ]) {
+    testWidgets('keeps the status bar readable over the $name download tour', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpWidget(
+        _createTestWidget(
+          theme: theme,
+          downloadStates: {
+            'qwen3-0.6b': const DownloadProgressInfo(
+              modelId: 'qwen3-0.6b',
+              status: DownloadStatus.running,
+              progress: 0.45,
+            ),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<AppBar>(find.byType(AppBar)).backgroundColor,
+        Colors.transparent,
+      );
+      expect(SystemChrome.latestStyle?.statusBarBrightness, theme.brightness);
+    });
+  }
 }

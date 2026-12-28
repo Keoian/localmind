@@ -106,6 +106,22 @@ class SettingsNotifier extends Notifier<AppSettings> {
     _update(state.copyWith(modelMaxTokens: byModel));
   }
 
+  /// Removes all per-model reply limits for [serverId] (e.g. when the server
+  /// is deleted).
+  void forgetServerModelMaxTokens(String serverId) {
+    final prefix = AppSettings.modelKey(serverId, '');
+    final byModel = state.modelMaxTokens;
+    if (!byModel.keys.any((key) => key.startsWith(prefix))) return;
+    _update(
+      state.copyWith(
+        modelMaxTokens: {
+          for (final entry in byModel.entries)
+            if (!entry.key.startsWith(prefix)) entry.key: entry.value,
+        },
+      ),
+    );
+  }
+
   /// Sets the reply limit a chat without one of its own gets with this
   /// model: the model's limit when the model has one, otherwise the default.
   ///
@@ -136,6 +152,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state.copyWith(
       contextLength: AppSettings().contextLength,
       contextLengthOverridden: false,
+    ),
+  );
+  void setContextSlidingEnabled(bool value) =>
+      _update(state.copyWith(contextSlidingEnabled: value));
+  void setContextHistoryLimit(int? value) => _update(
+    state.copyWith(
+      contextHistoryLimit: AppSettings.contextHistoryLimitFrom(value),
     ),
   );
   void setFontSize(double value) => _update(state.copyWith(fontSize: value));
@@ -298,6 +321,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setSendTemperature(bool value) =>
       _update(state.copyWith(sendTemperature: value));
   void setSendTopP(bool value) => _update(state.copyWith(sendTopP: value));
+  void setSendMaxTokens(bool value) =>
+      _update(state.copyWith(sendMaxTokens: value));
   void setAllowBackgroundDownloads(bool value) =>
       _update(state.copyWith(allowBackgroundDownloads: value));
   void setDownloadOverWifiOnly(bool value) =>
