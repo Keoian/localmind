@@ -17,6 +17,7 @@ import 'package:localmind/core/services/app_haptics.dart';
 import 'package:localmind/core/services/generated_image_files.dart';
 import 'package:localmind/core/services/message_save_service.dart';
 import 'package:localmind/core/storage/entities.dart';
+import 'package:localmind/core/utils/text_truncation.dart';
 import 'package:localmind/features/conversations/data/models/conversation.dart';
 import 'package:localmind/features/conversations/providers/conversation_providers.dart'
     as conv;
@@ -35,6 +36,7 @@ import 'package:localmind/objectbox.g.dart';
 import '../data/chat_service.dart';
 import '../data/image_generation_service.dart';
 import '../utils/picture_tags.dart';
+import '../data/models/chat_parameters.dart';
 import '../data/models/live_generation.dart';
 import '../data/models/message.dart' hide ToolCallData;
 import '../data/models/message.dart' as msg_model show ToolCallData;
@@ -45,6 +47,8 @@ import '../data/tools/tool_execution_loop.dart';
 import '../data/tools/tool_grant.dart';
 import '../data/tools/adapters/tool_transport_adapter.dart' show ParsedToolCall;
 import '../utils/attachment_helpers.dart';
+import '../utils/context_window_trimmer.dart';
+import '../utils/date_context.dart';
 import '../utils/image_readout_messages.dart';
 import 'chat_mcp_providers.dart';
 import 'chat_origin_provider.dart';
@@ -368,13 +372,13 @@ class ChatNotifier extends Notifier<ChatState> {
   /// that remembers one conversation it makes the next chat message do the
   /// same.
   ///
-  /// [contextLength] is the context size the side request is sent with; the
-  /// history is cut to fit it the way a chat turn's is.
+  /// [params] are the chat's parameters: the history is cut to fit the
+  /// context the way a chat turn's is, so both keep the same messages.
   ///
   /// Null when there is no server, or while the first message of a new
   /// conversation is still being sent.
   Future<({List<Message> messages, List<ToolDefinition> tools})?>
-  nextTurnPrefix({required int contextLength}) async {
+  nextTurnPrefix({required ChatParameters params}) async {
     // The first send of a new conversation still holds its system prompt
     // for its own request; building here would use it up.
     if (_useFreshConversationSystemPrompt) return null;
@@ -382,10 +386,7 @@ class ChatNotifier extends Notifier<ChatState> {
     final server = target.server;
     if (server == null) return null;
 
-    final history = _buildMessagesForApi(
-      target.selectedModel,
-      contextLength: contextLength,
-    );
+    final history = _buildMessagesForApi(target.selectedModel, params: params);
     final tools = await _toolsForTurn(ref.read(chatMcpConfigProvider).enabled);
     if (!ref.mounted) return null;
     final messages = await _readImagesIfNeeded(server, history);
@@ -421,6 +422,9 @@ class ChatNotifier extends Notifier<ChatState> {
   /// Cancels the reply generating for [conversationId], if any. Used before
   /// deleting a conversation that may be streaming in the background.
   Future<void> cancelGenerationFor(String conversationId) async {
+    if (_pendingToolApproval?.conversationId == conversationId) {
+      _clearPendingApproval();
+    }
     final session = _sessions[conversationId];
     if (session == null) return;
     await session.detach();
@@ -439,6 +443,7 @@ class ChatNotifier extends Notifier<ChatState> {
 
   /// Cancels every running reply (for example before wiping all chats).
   Future<void> cancelAllGenerations() async {
+    _clearPendingApproval();
     for (final id in _sessions.keys.toList()) {
       await cancelGenerationFor(id);
     }
@@ -542,9 +547,7 @@ class ChatNotifier extends Notifier<ChatState> {
 
     if (!ref.mounted) return;
     final previewText = imagePrompt ?? finalMessage.content;
-    final preview = previewText.length > 100
-        ? '${previewText.substring(0, 100)}...'
-        : previewText;
+    final preview = truncateChars(previewText, 100);
     final totalChars = timeline.fold<int>(
       0,
       (sum, message) => sum + message.content.length,
@@ -730,6 +733,8 @@ class ChatNotifier extends Notifier<ChatState> {
     }
     if (!ref.mounted) return;
     _currentConversationId = conversation.id;
+    _forgetTemporaryChat();
+    _pendingTemporaryChat = false;
     ref.read(smartReplyServiceProvider).reset();
     state = state.copyWith(
       isLoading: true,
@@ -1256,6 +1261,8 @@ class ChatNotifier extends Notifier<ChatState> {
     final endpoint = server.imageGenerationEndpoint;
     if (endpoint == null) throw ImageGenerationFailure.unavailable;
     final isStableDiffusion = server.type == ServerType.stableDiffusion;
+    final isLocalDream = server.type == ServerType.localDream;
+    final controlBaseUrl = server.localDreamControlBaseUrl;
     return ref
         .read(imageGenerationServiceProvider)
         .generate(
@@ -1267,10 +1274,15 @@ class ChatNotifier extends Notifier<ChatState> {
           cancelToken: cancelToken,
           format: isStableDiffusion
               ? ImageApiFormat.automatic1111
+              : isLocalDream
+              ? ImageApiFormat.localDream
               : ImageApiFormat.openAI,
-          stableDiffusion: isStableDiffusion
+          stableDiffusion: (isStableDiffusion || isLocalDream)
               ? ref.read(stableDiffusionOptionsProvider(server.id))
               : const StableDiffusionOptions(),
+          localDreamControlEndpoint: controlBaseUrl != null
+              ? Uri.parse(controlBaseUrl)
+              : null,
         );
   }
 
@@ -1447,6 +1459,23 @@ class ChatNotifier extends Notifier<ChatState> {
 
     final trimmedContent = content.trim();
 
+    // A cold start can reach Send before the default selection or a
+    // restored chat's persona has loaded. Resolve it before creating the
+    // conversation or taking the request's parameter snapshot.
+    final previousId = _activeConversationId;
+    final needsPersona = previousId == null
+        ? ref.read(settingsProvider).defaultPersonaId != null &&
+              ref.read(selectedPersonasProvider).isEmpty
+        : ref.read(conv.activeConversationProvider)?.personaId != null;
+    if (needsPersona && ref.read(personasNotifierProvider).isLoading) {
+      try {
+        await ref.read(personasNotifierProvider.future);
+      } catch (_) {
+        // Keep the existing fallback to the chat or default prompt.
+      }
+      if (!ref.mounted || _activeConversationId != previousId) return;
+    }
+
     final titleSource = trimmedContent.isNotEmpty
         ? trimmedContent
         : (attachments?.isNotEmpty == true
@@ -1558,9 +1587,7 @@ class ChatNotifier extends Notifier<ChatState> {
 
     if (!_isInMemoryChat && _currentConversationId != null) {
       final preview = trimmedContent.isNotEmpty
-          ? (trimmedContent.length > 100
-                ? '${trimmedContent.substring(0, 100)}...'
-                : trimmedContent)
+          ? truncateChars(trimmedContent, 100)
           : (attachments?.isNotEmpty == true ? '[attachment]' : 'New message');
       final timeline = [...state.messages, userMessage];
       await ref
@@ -1735,6 +1762,18 @@ class ChatNotifier extends Notifier<ChatState> {
                       ref.read(appHapticsProvider).light();
                     }
                     break;
+                  case ChatResponseType.processingImage:
+                    if (isCurrentContext) {
+                      final current = state.liveGeneration;
+                      if (current != null) {
+                        state = state.copyWith(
+                          liveGeneration: current.copyWith(
+                            isProcessingImage: true,
+                          ),
+                        );
+                      }
+                    }
+                    break;
                   case ChatResponseType.prefillProgress:
                     if (isCurrentContext) {
                       final current = state.liveGeneration;
@@ -1791,6 +1830,9 @@ class ChatNotifier extends Notifier<ChatState> {
                     if (response.stats != null) {
                       session.stats = response.stats;
                     }
+                    if (response.stopReason != null) {
+                      session.stopReason = response.stopReason;
+                    }
                     break;
                 }
               },
@@ -1844,7 +1886,7 @@ class ChatNotifier extends Notifier<ChatState> {
                       status: MessageStatus.complete,
                       isProcessing: false,
                     ),
-                    stopReason: 'complete',
+                    stopReason: session.stopReason ?? 'complete',
                     session: session,
                   );
 
@@ -2056,9 +2098,7 @@ class ChatNotifier extends Notifier<ChatState> {
 
     if (!_isInMemoryChat && _currentConversationId != null) {
       final preview = trimmedContent.isNotEmpty
-          ? (trimmedContent.length > 100
-                ? '${trimmedContent.substring(0, 100)}...'
-                : trimmedContent)
+          ? truncateChars(trimmedContent, 100)
           : (attachments?.isNotEmpty == true ? '[attachment]' : 'New message');
       final timeline = state.messages;
       await ref
@@ -2114,7 +2154,7 @@ class ChatNotifier extends Notifier<ChatState> {
     String? turnInstruction,
     String? webContext,
     String? libraryContext,
-    int? contextLength,
+    ChatParameters? params,
   }) {
     final settings = ref.read(settingsProvider);
     final messages = <Message>[];
@@ -2167,6 +2207,14 @@ class ChatNotifier extends Notifier<ChatState> {
           : '$systemContent\n$conciseInstruction';
     }
 
+    if (ref.read(chatMcpConfigProvider).enabled) {
+      // Tools such as the calendar need real dates.
+      final today = dateContext(DateTime.now());
+      systemContent = (systemContent == null || systemContent.trim().isEmpty)
+          ? today
+          : '$systemContent\n\n$today';
+    }
+
     if (shouldDisableThinking) {
       // Hybrid reasoning models (Qwen3 and similar) key off this literal
       // token in the prompt to skip their <think> block — send it whenever
@@ -2214,21 +2262,14 @@ class ChatNotifier extends Notifier<ChatState> {
       }
     }
 
-    final history = _truncateToContextWindow(
-      messages,
-      contextLength ?? ref.read(chatParamsProvider).contextLength,
+    final ChatParameters limits = params ?? ref.read(chatParamsProvider);
+    return trimMessagesToContextWindow(
+      messages: messages,
+      contextLength: limits.contextLength,
+      maxOutputTokens: limits.sendMaxTokens ? limits.maxTokens : null,
+      maxHistoryMessages: limits.contextHistoryLimit,
+      slidingWindowEnabled: limits.contextSlidingEnabled,
     );
-    final callIds = {
-      for (final message in history)
-        for (final call in message.toolCalls ?? const []) call.id,
-    };
-    return history
-        .where(
-          (message) =>
-              message.role != MessageRole.tool ||
-              callIds.contains(message.toolCallId),
-        )
-        .toList();
   }
 
   List<Message> _buildMessagesForContinue(
@@ -2280,29 +2321,6 @@ class ChatNotifier extends Notifier<ChatState> {
   String? _defaultSystemPrompt() {
     final prompt = ref.read(settingsProvider).defaultSystemPrompt.trim();
     return prompt.isEmpty ? null : prompt;
-  }
-
-  List<Message> _truncateToContextWindow(
-    List<Message> messages,
-    int contextLength,
-  ) {
-    if (messages.isEmpty) return messages;
-
-    int estimatedTokens = 0;
-    final result = <Message>[];
-    const tokensPerChar = 4;
-
-    for (int i = messages.length - 1; i >= 0; i--) {
-      final message = messages[i];
-      estimatedTokens += (message.content.length / tokensPerChar).ceil();
-
-      if (estimatedTokens > contextLength) {
-        break;
-      }
-      result.insert(0, message);
-    }
-
-    return result;
   }
 
   /// Waits for any in-flight AI title generation on [conversationId] to complete.
@@ -2959,6 +2977,9 @@ class ChatNotifier extends Notifier<ChatState> {
         final loop = ToolExecutionLoop(
           adapter: createAdapterForServerType(session.server.type),
           registry: ref.read(toolRegistryProvider),
+          // ChatNotifier owns the approval timeout so the dialog's completer is
+          // closed at the same instant the loop times out.
+          approvalTimeout: null,
           // Puts each call on the reply as it waits, runs and finishes, so
           // the chat shows the step before its result is back.
           onEvents: (running) {
@@ -2978,6 +2999,10 @@ class ChatNotifier extends Notifier<ChatState> {
                 _isToolAutoApproved(session.conversationId, grant)) {
               return true;
             }
+            // Background replies must not pop a dialog over another chat.
+            if (_activeConversationId != session.conversationId) {
+              return false;
+            }
             final approval = PendingToolApproval(
               toolCall: call,
               completer: Completer<bool>(),
@@ -2990,11 +3015,12 @@ class ChatNotifier extends Notifier<ChatState> {
             try {
               return await approval.completer.future.timeout(
                 toolApprovalTimeout,
-                onTimeout: () => false,
               );
             } finally {
               if (identical(_pendingToolApproval, approval)) {
                 _clearPendingApproval();
+              } else if (!approval.completer.isCompleted) {
+                approval.completer.complete(false);
               }
             }
           },
@@ -3252,9 +3278,13 @@ class ChatNotifier extends Notifier<ChatState> {
       // A follow-up offers the tools again so the model can make another
       // call after reading a result (#177). Once the reply has used its
       // rounds, the request offers none and the model has to answer.
+      final maxToolRounds =
+          AppSettings.toolRoundsFrom(
+            ref.read(settingsProvider).maxToolRounds,
+          ) ??
+          AppSettings.defaultMaxToolRounds;
       final toolsEnabled =
-          mcpConfig.enabled &&
-          session.toolRounds < ref.read(settingsProvider).maxToolRounds;
+          mcpConfig.enabled && session.toolRounds < maxToolRounds;
       // A server that runs the integrations itself chains its calls inside
       // one request, so a follow-up never sends them again.
       final integrations =
@@ -3367,6 +3397,18 @@ class ChatNotifier extends Notifier<ChatState> {
                   session.latestMessage = streamingAssistantMessage;
                   stateNeedsUpdate = true;
                   break;
+                case ChatResponseType.processingImage:
+                  if (isCurrentContext) {
+                    final current = state.liveGeneration;
+                    if (current != null) {
+                      state = state.copyWith(
+                        liveGeneration: current.copyWith(
+                          isProcessingImage: true,
+                        ),
+                      );
+                    }
+                  }
+                  break;
                 case ChatResponseType.prefillProgress:
                   if (isCurrentContext) {
                     final current = state.liveGeneration;
@@ -3421,6 +3463,9 @@ class ChatNotifier extends Notifier<ChatState> {
                   if (response.stats != null) {
                     session.stats = response.stats;
                   }
+                  if (response.stopReason != null) {
+                    session.stopReason = response.stopReason;
+                  }
                   break;
                 default:
                   break;
@@ -3450,7 +3495,9 @@ class ChatNotifier extends Notifier<ChatState> {
                       : 'The model returned an empty reply. Try regenerating the response.',
                   isProcessing: false,
                 ),
-                stopReason: completed ? 'complete' : 'error',
+                stopReason: completed
+                    ? (session.stopReason ?? 'complete')
+                    : 'error',
                 session: session,
                 accumulateCost: continueGeneration,
               );
@@ -3615,9 +3662,7 @@ class ChatNotifier extends Notifier<ChatState> {
     if (activeConv == null) return;
 
     final messagesToCopy = state.messages.sublist(0, messageIndex + 1);
-    final branchTitle = activeConv.title.length > 40
-        ? '${activeConv.title.substring(0, 40)}...'
-        : activeConv.title;
+    final branchTitle = truncateChars(activeConv.title, 40);
 
     final newConversation = await ref
         .read(conv.conversationsProvider.notifier)
@@ -3654,9 +3699,7 @@ class ChatNotifier extends Notifier<ChatState> {
     }
 
     final lastMessage = messagesToCopy.last;
-    final preview = lastMessage.content.length > 100
-        ? '${lastMessage.content.substring(0, 100)}...'
-        : lastMessage.content;
+    final preview = truncateChars(lastMessage.content, 100);
 
     await ref
         .read(conv.conversationsProvider.notifier)
@@ -3991,14 +4034,15 @@ class ChatNotifier extends Notifier<ChatState> {
   }
 
   Future<void> clearConversation() async {
+    _clearPendingApproval();
     if (_activeSession?.isImageGeneration == true) {
       await cancelStream();
       if (!ref.mounted) return;
     }
     await _saveService?.flush();
     if (!ref.mounted) return;
-    final db = ref.read(databaseProvider);
     if (_currentConversationId != null && !_isInMemoryChat) {
+      final db = ref.read(databaseProvider);
       final query = db.messageBox
           .query(MessageEntity_.conversationUid.equals(_currentConversationId!))
           .build();

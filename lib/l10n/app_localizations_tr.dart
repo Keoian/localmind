@@ -9,6 +9,83 @@ class AppLocalizationsTr extends AppLocalizations {
   AppLocalizationsTr([String locale = 'tr']) : super(locale);
 
   @override
+  String get setup_question => 'Yapay zekâ nerede çalışsın?';
+
+  @override
+  String get setup_phone => 'Bu cihazda';
+
+  @override
+  String get setup_phone_detail =>
+      'Bir kez indirin, çevrimdışı sohbet edin. Hesap gerekmez.';
+
+  @override
+  String get setup_computer => 'Bilgisayarımda';
+
+  @override
+  String get setup_cloud => 'Bir bulut sağlayıcısında';
+
+  @override
+  String get setup_later => 'Önce keşfet';
+
+  @override
+  String get setup_start => 'Yapay zekâyı kur';
+
+  @override
+  String get setup_browse => 'Tüm modellere göz at';
+
+  @override
+  String get setup_download => 'İndir ve sohbet et';
+
+  @override
+  String get setup_chat => 'Sohbete başla';
+
+  @override
+  String get setup_connect => 'Sunucuya bağlan';
+
+  @override
+  String get setup_highlight_offline_title => 'Gizli ve çevrimdışı';
+
+  @override
+  String get setup_highlight_offline_desc =>
+      'Hesap gerekmeden doğrudan cihazınızda çalışır — uçak modunda bile kullanılabilir.';
+
+  @override
+  String get setup_highlight_servers_title =>
+      'İstediğiniz zaman bilgisayar veya bulut';
+
+  @override
+  String get setup_highlight_servers_desc =>
+      'Ollama, LM Studio, OpenRouter, Requesty veya herhangi bir OpenAI uyumlu sunucuya bağlanın.';
+
+  @override
+  String get setup_highlight_multimodal_title => 'Ses, görseller ve belgeler';
+
+  @override
+  String get setup_highlight_multimodal_desc =>
+      'Cihaz içi sesle eller serbest konuşun veya sohbete fotoğraf ve PDF ekleyin.';
+
+  @override
+  String get setup_highlight_tools_title => 'Kişilikler, bellek ve araçlar';
+
+  @override
+  String get setup_highlight_tools_desc =>
+      'Özel asistanlar oluşturun, tercihleri sohbetler arasında saklayın ve MCP araçlarını bağlayın.';
+
+  @override
+  String get setup_highlight_background_title => 'Arka planda devam eder';
+
+  @override
+  String get setup_highlight_background_desc =>
+      'İndirme sürerken başka uygulamalara geçebilirsiniz — ilerleme bildirim çubuğunda kalır.';
+
+  @override
+  String get setup_notification_title => 'İndirmeyi sürdürün';
+
+  @override
+  String get setup_notification_desc =>
+      'LocalMind, indirme ilerlemesini göstermek ve uygulama değiştirdiğinizde model indirmesini arka planda sürdürmek için bildirim kullanır.';
+
+  @override
   String get app_name => 'LocalMind';
 
   @override
@@ -411,6 +488,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get processing_prompt_label => 'İstek işleniyor…';
+
+  @override
+  String get processing_image_label => 'Görsel işleniyor…';
 
   @override
   String get generating_label => 'Yanıt oluşturuluyor…';
@@ -1003,6 +1083,24 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get context_length_desc => 'Geçmiş penceresi';
+
+  @override
+  String get context_sliding_title => 'Context shifting';
+
+  @override
+  String get context_sliding_desc =>
+      'Automatically drop older messages while keeping the system prompt when the context fills up.';
+
+  @override
+  String get context_history_limit_label => 'Recent messages to keep';
+
+  @override
+  String get context_history_limit_auto => 'Auto';
+
+  @override
+  String context_history_limit_count(int count) {
+    return '$count msgs';
+  }
 
   @override
   String get mcp_disabled_warning =>
@@ -4151,6 +4249,16 @@ class AppLocalizationsTr extends AppLocalizations {
       '--api ile başlatılmış bir Automatic1111, Forge veya SD.Next sunucusuna bağlanın. Bu sunuculardaki modeller, görsel sohbetlerinde ve görsel etiketlerinde resim oluşturur.';
 
   @override
+  String get server_type_local_dream => 'Local Dream';
+
+  @override
+  String get server_type_local_dream_display => 'Local Dream';
+
+  @override
+  String get add_server_local_dream_subtitle =>
+      'Connect to Local Dream on this device (127.0.0.1:8808 in Host Mode or :8081) or over LAN for NPU/GPU image generation.';
+
+  @override
   String get stable_diffusion_options => 'Görsel seçenekleri';
 
   @override
@@ -4504,4 +4612,43 @@ class AppLocalizationsTr extends AppLocalizations {
   String on_device_context_length_limit(int tokens) {
     return 'Model maximum: $tokens tokens';
   }
+
+  @override
+  String get thinking_only_max_tokens_notice =>
+      'The model reached the max tokens limit while thinking and did not produce a final answer. Increase Max Tokens in chat settings or continue the reply.';
+
+  @override
+  String get thinking_only_no_answer_notice =>
+      'The model finished thinking without producing a final answer. Try regenerating or increasing Max Tokens.';
+
+  @override
+  String get limit_max_tokens => 'Limit max tokens';
+
+  @override
+  String get max_tokens_unlimited => 'Unlimited';
+
+  @override
+  String get limit_max_tokens_desc =>
+      'Turn off to let the server or model decide when to stop instead of capping each reply.';
+
+  @override
+  String setup_mounting_title(String model) {
+    return '$model yükleniyor';
+  }
+
+  @override
+  String get setup_mounting_desc =>
+      'Model belleğe yükleniyor. İlk seferde biraz zaman alabilir.';
+
+  @override
+  String setup_mounted_title(String model) {
+    return '$model hazır';
+  }
+
+  @override
+  String get setup_mounted_note =>
+      'Düşük donanımlı cihazlarda başlangıçta biraz yavaş tepki verebilir. Çok yavaşsa başka bir model deneyin veya yerel bir sunucu kullanın.';
+
+  @override
+  String get setup_try_chatting => 'Sohbeti dene';
 }

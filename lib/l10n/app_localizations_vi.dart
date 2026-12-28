@@ -9,6 +9,84 @@ class AppLocalizationsVi extends AppLocalizations {
   AppLocalizationsVi([String locale = 'vi']) : super(locale);
 
   @override
+  String get setup_question => 'Bạn muốn chạy AI ở đâu?';
+
+  @override
+  String get setup_phone => 'Trên thiết bị này';
+
+  @override
+  String get setup_phone_detail =>
+      'Tải một lần để trò chuyện ngoại tuyến. Không cần tài khoản.';
+
+  @override
+  String get setup_computer => 'Trên máy tính của tôi';
+
+  @override
+  String get setup_cloud => 'Qua nhà cung cấp đám mây';
+
+  @override
+  String get setup_later => 'Khám phá trước';
+
+  @override
+  String get setup_start => 'Thiết lập AI';
+
+  @override
+  String get setup_browse => 'Xem tất cả mô hình';
+
+  @override
+  String get setup_download => 'Tải xuống và trò chuyện';
+
+  @override
+  String get setup_chat => 'Bắt đầu trò chuyện';
+
+  @override
+  String get setup_connect => 'Kết nối máy chủ';
+
+  @override
+  String get setup_highlight_offline_title => 'Riêng tư & ngoại tuyến';
+
+  @override
+  String get setup_highlight_offline_desc =>
+      'Chạy trực tiếp trên thiết bị không cần tài khoản — hoạt động ngay cả ở chế độ máy bay.';
+
+  @override
+  String get setup_highlight_servers_title =>
+      'Máy tính hoặc đám mây bất cứ lúc nào';
+
+  @override
+  String get setup_highlight_servers_desc =>
+      'Kết nối Ollama, LM Studio, OpenRouter, Requesty hoặc bất kỳ máy chủ tương thích OpenAI nào.';
+
+  @override
+  String get setup_highlight_multimodal_title =>
+      'Giọng nói, hình ảnh & tài liệu';
+
+  @override
+  String get setup_highlight_multimodal_desc =>
+      'Trò chuyện rảnh tay bằng giọng nói trên thiết bị, hoặc đính kèm ảnh và PDF ngay trong chat.';
+
+  @override
+  String get setup_highlight_tools_title => 'Nhân vật, bộ nhớ & công cụ';
+
+  @override
+  String get setup_highlight_tools_desc =>
+      'Tạo trợ lý tùy chỉnh, lưu tùy chọn qua các cuộc trò chuyện và kết nối công cụ MCP.';
+
+  @override
+  String get setup_highlight_background_title => 'Tiếp tục tải trong nền';
+
+  @override
+  String get setup_highlight_background_desc =>
+      'Bạn có thể chuyển sang ứng dụng khác khi đang tải — tiến trình vẫn hiển thị ở thanh thông báo.';
+
+  @override
+  String get setup_notification_title => 'Giữ quá trình tải tiếp tục';
+
+  @override
+  String get setup_notification_desc =>
+      'LocalMind dùng thông báo để hiển thị tiến trình và tiếp tục tải mô hình trong nền khi bạn chuyển sang ứng dụng khác.';
+
+  @override
   String get app_name => 'LocalMind';
 
   @override
@@ -413,6 +491,9 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get processing_prompt_label => 'Đang xử lý lời nhắc…';
+
+  @override
+  String get processing_image_label => 'Đang xử lý ảnh…';
 
   @override
   String get generating_label => 'Đang tạo…';
@@ -999,6 +1080,24 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get context_length_desc => 'Phạm vi lịch sử trò chuyện';
+
+  @override
+  String get context_sliding_title => 'Context shifting';
+
+  @override
+  String get context_sliding_desc =>
+      'Automatically drop older messages while keeping the system prompt when the context fills up.';
+
+  @override
+  String get context_history_limit_label => 'Recent messages to keep';
+
+  @override
+  String get context_history_limit_auto => 'Auto';
+
+  @override
+  String context_history_limit_count(int count) {
+    return '$count msgs';
+  }
 
   @override
   String get mcp_disabled_warning =>
@@ -4140,6 +4239,16 @@ class AppLocalizationsVi extends AppLocalizations {
       'Kết nối với máy chủ Automatic1111, Forge hoặc SD.Next đã khởi chạy với --api. Các mô hình trên máy chủ này tạo ảnh trong cuộc trò chuyện có ảnh và qua thẻ ảnh.';
 
   @override
+  String get server_type_local_dream => 'Local Dream';
+
+  @override
+  String get server_type_local_dream_display => 'Local Dream';
+
+  @override
+  String get add_server_local_dream_subtitle =>
+      'Connect to Local Dream on this device (127.0.0.1:8808 in Host Mode or :8081) or over LAN for NPU/GPU image generation.';
+
+  @override
   String get stable_diffusion_options => 'Tùy chọn ảnh';
 
   @override
@@ -4492,4 +4601,43 @@ class AppLocalizationsVi extends AppLocalizations {
   String on_device_context_length_limit(int tokens) {
     return 'Model maximum: $tokens tokens';
   }
+
+  @override
+  String get thinking_only_max_tokens_notice =>
+      'The model reached the max tokens limit while thinking and did not produce a final answer. Increase Max Tokens in chat settings or continue the reply.';
+
+  @override
+  String get thinking_only_no_answer_notice =>
+      'The model finished thinking without producing a final answer. Try regenerating or increasing Max Tokens.';
+
+  @override
+  String get limit_max_tokens => 'Limit max tokens';
+
+  @override
+  String get max_tokens_unlimited => 'Unlimited';
+
+  @override
+  String get limit_max_tokens_desc =>
+      'Turn off to let the server or model decide when to stop instead of capping each reply.';
+
+  @override
+  String setup_mounting_title(String model) {
+    return 'Đang nạp $model';
+  }
+
+  @override
+  String get setup_mounting_desc =>
+      'Đang tải mô hình vào bộ nhớ. Lần đầu có thể mất một chút thời gian.';
+
+  @override
+  String setup_mounted_title(String model) {
+    return '$model đã sẵn sàng';
+  }
+
+  @override
+  String get setup_mounted_note =>
+      'Trên thiết bị cấu hình thấp, ban đầu máy có thể phản hồi hơi chậm. Nếu quá chậm, hãy thử mô hình khác hoặc dùng máy chủ cục bộ.';
+
+  @override
+  String get setup_try_chatting => 'Trò chuyện thử';
 }

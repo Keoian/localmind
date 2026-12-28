@@ -73,7 +73,9 @@ class _PromptProcessingStatusBarState
     );
 
     final trail = _trailKind(live);
-    final progress = live.phase == LiveGenerationPhase.processingPrompt
+    final progress =
+        live.phase == LiveGenerationPhase.processingPrompt &&
+            !_isUnmeasured(live)
         ? _prefillPercent(live) / 100
         : 0.0;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -201,6 +203,7 @@ class ComposerLiveStatus extends ConsumerWidget {
 
     switch (live.phase) {
       case LiveGenerationPhase.processingPrompt:
+        final unmeasured = _isUnmeasured(live);
         final pct = _prefillPercent(live);
         return LiveStatusLine(
           key: const ValueKey('live_status_processing'),
@@ -208,15 +211,23 @@ class ComposerLiveStatus extends ConsumerWidget {
             width: 10,
             height: 10,
             child: CircularProgressIndicator(
-              value: pct / 100,
+              value: unmeasured ? null : pct / 100,
               strokeWidth: 1.5,
               strokeCap: StrokeCap.round,
               backgroundColor: muted.withValues(alpha: 0.2),
               valueColor: AlwaysStoppedAnimation<Color>(muted),
             ),
           ),
-          label: _withoutEllipsis(l10n.processing_prompt_label),
-          detail: '$pct%',
+          label: _withoutEllipsis(
+            live.isProcessingImage
+                ? l10n.processing_image_label
+                : l10n.processing_prompt_label,
+          ),
+          detail: unmeasured
+              ? formatLiveDuration(
+                  DateTime.now().difference(live.startedAt).inMilliseconds,
+                )
+              : '$pct%',
         );
       case LiveGenerationPhase.generating:
         final first = live.firstTokenAt ?? live.startedAt;
@@ -244,7 +255,9 @@ class ComposerLiveStatus extends ConsumerWidget {
                     '${formatLiveDuration(elapsedMs)}',
         );
       case LiveGenerationPhase.completed:
-        final tps = live.tokensPerSecond;
+        // Some backends report no token count; "0 tok" would be wrong.
+        final outputTokens = live.outputTokens ?? 0;
+        final tps = live.tokensPerSecond ?? 0;
         return LiveStatusLine(
           key: const ValueKey('live_status_completed'),
           lead: HugeIcon(
@@ -254,8 +267,8 @@ class ComposerLiveStatus extends ConsumerWidget {
           ),
           label: l10n.done,
           detail: [
-            '${live.outputTokens ?? 0} tok',
-            if (tps != null) '${formatTokensPerSecond(tps)} tok/s',
+            if (outputTokens > 0) '$outputTokens tok',
+            if (tps > 0) '${formatTokensPerSecond(tps)} tok/s',
             formatLiveDuration(live.generationTimeMs ?? 0),
           ].join(' · '),
         );
@@ -314,6 +327,11 @@ class LiveStatusLine extends StatelessWidget {
     );
   }
 }
+
+/// An image is being encoded and the backend reports no progress. The estimate
+/// comes from the text length, so it says nothing about how long this takes.
+bool _isUnmeasured(LiveGeneration live) =>
+    live.isProcessingImage && live.realPrefillProgress == null;
 
 int _prefillPercent(LiveGeneration live) {
   final double progress;

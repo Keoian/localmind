@@ -19,17 +19,15 @@ import '../../chat/utils/image_upload_utils.dart';
 import '../../servers/data/models/server.dart';
 import 'on_device_gemma_service.dart';
 
-/// Synthetic message ids whose presence signals an auxiliary generation
-/// (title, smart-reply, AI-suggested user message) rather than a real chat
-/// turn. Auxiliary runs are isolated from any retained chat session so their
-/// system prompts and context do not bleed into the user's primary
-/// conversation. Keep this list in sync with the synthetic ids emitted by
-/// `title_generation_service.dart` and `smart_reply_service.dart`.
-const Set<String> _auxiliaryMessageIds = {
-  'title-generation-prompt',
-  'smart-reply-prompt',
-  'ai-user-response-prompt',
-};
+/// Whether a message list represents an auxiliary generation (title,
+/// smart-reply, or AI-suggested user message) rather than a real chat turn.
+bool _isAuxiliaryRequest(List<Message> messages) {
+  final lastUser = messages.lastWhere(
+    (message) => message.role == MessageRole.user,
+    orElse: () => messages.last,
+  );
+  return auxiliaryOnDeviceMessageIds.contains(lastUser.id);
+}
 
 /// How long an on-device chat session is retained after a successful turn
 /// without further activity. Retained sessions keep their KV cache in memory;
@@ -92,30 +90,79 @@ class OnDeviceChatService implements ChatService {
       return controller.stream;
     }
 
-    final lease = coordinator?.tryAcquire();
-    if (coordinator != null && lease == null) {
-      controller.add(
-        const ChatResponse(
-          type: ChatResponseType.error,
-          content: 'The on-device model is busy.',
-        ),
+    final isAuxiliary = messages.isNotEmpty && _isAuxiliaryRequest(messages);
+    InferenceLease? lease;
+    if (isAuxiliary) {
+      lease = coordinator?.tryAcquire(
+        preemptible: true,
+        onPreempt: () => unawaited(_cancelRun(run, notifyListener: true)),
       );
-      controller.add(const ChatResponse(type: ChatResponseType.done));
-      unawaited(controller.close());
-      return controller.stream;
+      if (coordinator != null && lease == null) {
+        controller.add(
+          const ChatResponse(
+            type: ChatResponseType.error,
+            content: 'The on-device model is busy.',
+          ),
+        );
+        controller.add(const ChatResponse(type: ChatResponseType.done));
+        unawaited(controller.close());
+        return controller.stream;
+      }
     }
     _latestRunSequence = sequence;
     _activeRuns.add(run);
     unawaited(
-      _startInference(
+      _startInferenceWithLease(
+        run,
+        lease,
+        isAuxiliary: isAuxiliary,
+        modelId: modelId,
+        messages: messages,
+        params: params,
+        tools: tools ?? const [],
+      ),
+    );
+    return controller.stream;
+  }
+
+  Future<void> _startInferenceWithLease(
+    _InferenceRun run,
+    InferenceLease? initialLease, {
+    required bool isAuxiliary,
+    required String modelId,
+    required List<Message> messages,
+    required ChatParameters params,
+    required List<ToolDefinition> tools,
+  }) async {
+    var lease = initialLease;
+    if (!isAuxiliary && coordinator != null && lease == null) {
+      lease = await coordinator!.acquireOrWait(
+        timeout: onDeviceGenerationDrainTimeout + const Duration(seconds: 1),
+        preemptAuxiliary: true,
+        isCancelled: () => run.isCancelled,
+        cancelSignal: run.cancelSignal.future,
+      );
+      if (run.isCancelled) {
+        lease?.release();
+        return;
+      }
+      if (lease == null) {
+        await _finishWithError(run, 'The on-device model is busy.');
+        return;
+      }
+    }
+    try {
+      await _startInference(
         run,
         modelId,
         messages,
         params,
-        tools ?? const [],
-      ).whenComplete(() => lease?.release()),
-    );
-    return controller.stream;
+        tools,
+        isAuxiliary: isAuxiliary,
+      );
+    } finally {
+      lease?.release();
+    }
   }
 
   Future<void> _startInference(
@@ -123,9 +170,11 @@ class OnDeviceChatService implements ChatService {
     String modelId,
     List<Message> messages,
     ChatParameters params,
-    List<ToolDefinition> tools,
-  ) async {
+    List<ToolDefinition> tools, {
+    required bool isAuxiliary,
+  }) async {
     try {
+      if (!isAuxiliary) _announceImageProcessing(run, messages);
       final input = await _prepareInput(modelId, messages, params);
       if (run.isCancelled) {
         await _closeSession(run, stopGeneration: false);
@@ -245,6 +294,31 @@ class OnDeviceChatService implements ChatService {
       Log.error('OnDevice inference error: $error\n$stackTrace');
       await _finishWithInferenceError(run, error);
     }
+  }
+
+  /// Tells the listener why nothing is arriving yet: preparing and encoding
+  /// an image takes a while before the first token.
+  void _announceImageProcessing(_InferenceRun run, List<Message> messages) {
+    if (run.isCancelled || run.controller.isClosed) return;
+    if (!_gemmaService.currentModelSupportsVision) return;
+    final lastUser = messages.lastIndexWhere((m) => m.role == MessageRole.user);
+    if (lastUser == -1) return;
+    final tail = messages.skip(lastUser + 1);
+    // Continuing a reply sends no image; answering with tool results does.
+    final isContinuation =
+        !tail.any((m) => m.role == MessageRole.tool) &&
+        tail.any(
+          (m) => m.role == MessageRole.assistant && m.content.trim().isNotEmpty,
+        );
+    final hasImage =
+        messages[lastUser].attachmentPaths?.any(
+          AttachmentHelpers.isImagePath,
+        ) ??
+        false;
+    if (isContinuation || !hasImage) return;
+    run.controller.add(
+      const ChatResponse(type: ChatResponseType.processingImage),
+    );
   }
 
   /// Reports a failed run. When the native engine is left unusable, the
@@ -421,6 +495,9 @@ class OnDeviceChatService implements ChatService {
     // controller close, so repeated cancellation is deliberately a no-op.
     if (run.isCancelled) return;
     run.isCancelled = true;
+    if (!run.cancelSignal.isCompleted) {
+      run.cancelSignal.complete();
+    }
     if (!run.beginFinishing()) {
       return;
     }
@@ -536,7 +613,7 @@ class OnDeviceChatService implements ChatService {
         );
       } else {
         // Expiration must not close a session while another owner is decoding.
-        final lease = owner.tryAcquire();
+        final lease = owner.tryAcquire(preemptible: true);
         if (lease == null) {
           _armRetainedExpiration();
           return;
@@ -691,7 +768,7 @@ class OnDeviceChatService implements ChatService {
 
     final currentMessage = timeline.last;
     final history = timeline.sublist(0, timeline.length - 1);
-    final isAuxiliary = _auxiliaryMessageIds.contains(currentMessage.id);
+    final isAuxiliary = auxiliaryOnDeviceMessageIds.contains(currentMessage.id);
     final messageSystemInstruction = systemMessages.isEmpty
         ? null
         : systemMessages.join('\n\n');
@@ -766,6 +843,7 @@ class _InferenceRun {
   int contextLength = 0;
   bool isCancelled = false;
   bool _isFinishing = false;
+  final Completer<void> cancelSignal = Completer<void>();
 
   bool beginFinishing() {
     if (_isFinishing) return false;
@@ -977,9 +1055,9 @@ class _MessageSnapshot {
         final file = File(path);
         try {
           if (await file.exists()) {
-            final bytes = await ImageUploadUtils.prepareImageBytes(
+            final bytes = await ImageUploadUtils.prepareOnDeviceImageBytes(
               file,
-              enabled: imageCompressionEnabled,
+              compressionEnabled: imageCompressionEnabled,
               level: imageCompressionLevel,
             );
             images.add(bytes);

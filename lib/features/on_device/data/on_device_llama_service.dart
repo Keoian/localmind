@@ -15,10 +15,24 @@ import '../../chat/data/models/mcp_integration.dart';
 import '../../chat/data/models/message.dart' hide ToolCallData;
 import '../../chat/data/tools/tool_definition.dart';
 import '../../chat/utils/attachment_helpers.dart';
+import '../../chat/utils/image_upload_utils.dart';
 import '../../servers/data/models/server.dart';
 import 'gguf_diagnostics.dart';
 import 'gguf_header_inspector.dart';
 import 'models/on_device_model.dart';
+import 'on_device_gemma_service.dart'
+    show isOnDeviceContextLimitError, onDeviceGenerationDrainTimeout;
+
+/// Whether [error] indicates the active llama.cpp engine or context is broken
+/// or poisoned and must be unloaded and reloaded before the next turn.
+bool isBrokenLlamaEngineError(Object error) {
+  if (error is llama.LlamaContextException) return true;
+  if (error is llama.LlamaStateException) return true;
+  final message = error.toString().toLowerCase();
+  return message.contains('is unusable after a llama.cpp exception') ||
+      message.contains('context is broken') ||
+      message.contains('llamaengine is disposed');
+}
 
 class OnDeviceLlamaService {
   OnDeviceLlamaService({
@@ -62,6 +76,11 @@ class OnDeviceLlamaService {
   Object? _retirementError;
 
   Future<void>? _activeGenerationFuture;
+
+  /// Set while an image request has produced nothing yet. Native image
+  /// encoding cannot be interrupted, so it stays set after Stop and the next
+  /// request waits behind that encode.
+  bool _imageEncodePending = false;
 
   String? get currentModelId => _currentModelId;
   bool get isLoaded => _engine != null && !_isDisposed;
@@ -202,16 +221,126 @@ class OnDeviceLlamaService {
     required String modelId,
     required List<Message> messages,
     required ChatParameters params,
-  }) async* {
-    final lease = coordinator?.tryAcquire();
-    if (coordinator != null && lease == null) {
-      yield const ChatResponse(
-        type: ChatResponseType.error,
-        content: 'The on-device model is busy.',
-      );
-      yield const ChatResponse(type: ChatResponseType.done);
-      return;
+  }) {
+    final controller = StreamController<ChatResponse>();
+    final cancelSignal = Completer<void>();
+    final runDone = Completer<void>();
+    var cancelled = false;
+    var cancelledByListener = false;
+    var generationStarted = false;
+
+    void cancelRun() {
+      if (cancelled) return;
+      cancelled = true;
+      if (!cancelSignal.isCompleted) cancelSignal.complete();
+      if (generationStarted) cancelGeneration();
     }
+
+    controller.onCancel = () {
+      cancelledByListener = true;
+      cancelRun();
+      return runDone.future;
+    };
+
+    final userMessages = messages
+        .where((m) => m.role == MessageRole.user)
+        .toList(growable: false);
+    final isAuxiliary =
+        userMessages.isNotEmpty &&
+        auxiliaryOnDeviceMessageIds.contains(userMessages.last.id);
+
+    InferenceLease? initialLease;
+    if (isAuxiliary) {
+      initialLease = coordinator?.tryAcquire(
+        preemptible: true,
+        onPreempt: cancelRun,
+      );
+      if (coordinator != null && initialLease == null) {
+        if (!runDone.isCompleted) runDone.complete();
+        scheduleMicrotask(() async {
+          if (!controller.isClosed) {
+            controller.add(
+              const ChatResponse(
+                type: ChatResponseType.error,
+                content: 'The on-device model is busy.',
+              ),
+            );
+            controller.add(const ChatResponse(type: ChatResponseType.done));
+            await controller.close();
+          }
+        });
+        return controller.stream;
+      }
+    }
+
+    unawaited(
+      _runSendMessage(
+        controller: controller,
+        initialLease: initialLease,
+        isAuxiliary: isAuxiliary,
+        modelId: modelId,
+        messages: messages,
+        params: params,
+        isCancelled: () => cancelled,
+        isCancelledByListener: () => cancelledByListener,
+        cancelSignal: cancelSignal.future,
+        runDone: runDone,
+        onGenerationStartedChanged: (started) => generationStarted = started,
+      ),
+    );
+    return controller.stream;
+  }
+
+  Future<void> _runSendMessage({
+    required StreamController<ChatResponse> controller,
+    required InferenceLease? initialLease,
+    required bool isAuxiliary,
+    required String modelId,
+    required List<Message> messages,
+    required ChatParameters params,
+    required bool Function() isCancelled,
+    required bool Function() isCancelledByListener,
+    required Future<void> cancelSignal,
+    required Completer<void> runDone,
+    required void Function(bool started) onGenerationStartedChanged,
+  }) async {
+    void emit(ChatResponse response) {
+      if (!isCancelled() && !controller.isClosed) {
+        controller.add(response);
+      }
+    }
+
+    void emitErrorAndDone(String content) {
+      emit(ChatResponse(type: ChatResponseType.error, content: content));
+      emit(const ChatResponse(type: ChatResponseType.done));
+    }
+
+    var lease = initialLease;
+    if (!isAuxiliary && coordinator != null && lease == null) {
+      lease = await coordinator!.acquireOrWait(
+        timeout: onDeviceGenerationDrainTimeout + const Duration(seconds: 1),
+        preemptAuxiliary: true,
+        isCancelled: isCancelled,
+        cancelSignal: cancelSignal,
+      );
+      if (isCancelled()) {
+        lease?.release();
+        if (!runDone.isCompleted) runDone.complete();
+        if (!isCancelledByListener() && !controller.isClosed) {
+          await controller.close();
+        }
+        return;
+      }
+      if (lease == null) {
+        emitErrorAndDone('The on-device model is busy.');
+        if (!runDone.isCompleted) runDone.complete();
+        if (!isCancelledByListener() && !controller.isClosed) {
+          await controller.close();
+        }
+        return;
+      }
+    }
+
     GgufGenerationTrace? trace;
     final prev = _activeGenerationFuture;
     final generationCompleter = Completer<void>();
@@ -220,17 +349,25 @@ class OnDeviceLlamaService {
     if (prev != null) {
       diagnostics.record('chat generation waiting for the previous one');
       try {
-        await prev;
+        await Future.any([prev, cancelSignal]);
       } catch (_) {}
+      if (isCancelled()) {
+        lease?.release();
+        if (!generationCompleter.isCompleted) generationCompleter.complete();
+        if (identical(_activeGenerationFuture, generationCompleter.future)) {
+          _activeGenerationFuture = null;
+        }
+        if (!runDone.isCompleted) runDone.complete();
+        if (!isCancelledByListener() && !controller.isClosed) {
+          await controller.close();
+        }
+        return;
+      }
     }
 
     try {
       if (_isDisposed) {
-        yield const ChatResponse(
-          type: ChatResponseType.error,
-          content: 'GGUF engine disposed',
-        );
-        yield const ChatResponse(type: ChatResponseType.done);
+        emitErrorAndDone('GGUF engine disposed');
         return;
       }
 
@@ -250,13 +387,11 @@ class OnDeviceLlamaService {
         );
       }
 
+      if (isCancelled()) return;
+
       final engine = _engine;
       if (engine == null || _currentModelId != modelId) {
-        yield const ChatResponse(
-          type: ChatResponseType.error,
-          content: 'GGUF model not loaded',
-        );
-        yield const ChatResponse(type: ChatResponseType.done);
+        emitErrorAndDone('GGUF model not loaded');
         return;
       }
 
@@ -264,11 +399,7 @@ class OnDeviceLlamaService {
           .where((m) => m.role == MessageRole.user)
           .toList(growable: false);
       if (userMessages.isEmpty) {
-        yield const ChatResponse(
-          type: ChatResponseType.error,
-          content: 'GGUF chat requires a user message.',
-        );
-        yield const ChatResponse(type: ChatResponseType.done);
+        emitErrorAndDone('GGUF chat requires a user message.');
         return;
       }
 
@@ -318,27 +449,29 @@ class OnDeviceLlamaService {
       if (imagePaths.isNotEmpty) {
         final supportsVision = await engine.supportsVision;
         if (!supportsVision) {
-          yield ChatResponse(
-            type: ChatResponseType.error,
-            content: ChatApiError(
+          emitErrorAndDone(
+            const ChatApiError(
               message:
                   'The active model does not support image attachments. '
                   'Please attach a vision projector (mmproj) to this model or select a vision-supported model.',
               code: ChatApiError.onDeviceVisionNotSupportedCode,
             ).encode(),
           );
-          yield const ChatResponse(type: ChatResponseType.done);
           return;
         }
       }
 
       if (text.isEmpty && imagePaths.isEmpty) {
-        yield const ChatResponse(
-          type: ChatResponseType.error,
-          content: 'GGUF chat requires a text prompt or image attachment.',
+        emitErrorAndDone(
+          'GGUF chat requires a text prompt or image attachment.',
         );
-        yield const ChatResponse(type: ChatResponseType.done);
         return;
+      }
+
+      if (isCancelled()) return;
+
+      if (!isAuxiliary && (imagePaths.isNotEmpty || _imageEncodePending)) {
+        emit(const ChatResponse(type: ChatResponseType.processingImage));
       }
 
       final contentParts = <llama.LlamaContentPart>[];
@@ -348,8 +481,15 @@ class OnDeviceLlamaService {
         contentParts.add(const llama.LlamaTextContent('Describe this image.'));
       }
       for (final imagePath in imagePaths) {
-        contentParts.add(llama.LlamaImageContent(path: imagePath));
+        contentParts.add(await _imageContent(imagePath));
       }
+      if (isCancelled()) return;
+
+      final enableThinking = isAuxiliary
+          ? false
+          : (reasoningPreference?.call(modelId) ??
+                params.reasoningEnabled ??
+                true);
 
       trace = diagnostics.startGeneration(
         'chat',
@@ -358,51 +498,123 @@ class OnDeviceLlamaService {
         historyMessages: latestIndex,
       );
       await _restoreThreadPriority();
-      try {
-        await for (final chunk in _session!.create(
+      if (isCancelled()) {
+        trace.finish('cancelled');
+        return;
+      }
+      onGenerationStartedChanged(true);
+      if (imagePaths.isNotEmpty) _imageEncodePending = true;
+      String? lastFinishReason;
+      final cancelFuture = cancelSignal.then((_) => false);
+      final iterator = StreamIterator(
+        _session!.create(
           contentParts,
-          enableThinking:
-              reasoningPreference?.call(modelId) ??
-              params.reasoningEnabled ??
-              true,
+          enableThinking: enableThinking,
           params: llama.GenerationParams(
-            maxTokens: params.maxTokens,
+            maxTokens: (isAuxiliary || params.sendMaxTokens)
+                ? params.maxTokens
+                : effectiveContextLength,
             temp: params.temperature,
             topP: params.topP,
             topK: params.topK ?? 40,
             minP: params.minP ?? 0.0,
             penalty: params.repeatPenalty ?? 1.1,
           ),
-        )) {
+        ),
+      );
+      try {
+        while (!isCancelled() &&
+            await Future.any<bool>([iterator.moveNext(), cancelFuture])) {
+          if (isCancelled()) break;
+          _imageEncodePending = false;
+          final chunk = iterator.current;
           if (chunk.choices.isEmpty) continue;
           trace.chunk();
           _restoreThreadPriorityIfDue();
-          final delta = chunk.choices.first.delta;
+          final choice = chunk.choices.first;
+          if (choice.finishReason != null && choice.finishReason!.isNotEmpty) {
+            lastFinishReason = choice.finishReason;
+          }
+          final delta = choice.delta;
           final reasoning = delta.thinking;
           if (reasoning != null && reasoning.isNotEmpty) {
-            yield ChatResponse(
-              type: ChatResponseType.reasoning,
-              reasoningContent: reasoning,
+            emit(
+              ChatResponse(
+                type: ChatResponseType.reasoning,
+                reasoningContent: reasoning,
+              ),
             );
           }
           final content = delta.content;
           if (content != null && content.isNotEmpty) {
-            yield ChatResponse(
-              type: ChatResponseType.message,
-              content: content,
+            emit(
+              ChatResponse(type: ChatResponseType.message, content: content),
             );
           }
         }
-        trace.finish('done');
-        yield const ChatResponse(type: ChatResponseType.done);
+        if (isCancelled()) {
+          trace.finish('cancelled');
+        } else {
+          _imageEncodePending = false;
+          trace.finish('done');
+          emit(
+            ChatResponse(
+              type: ChatResponseType.done,
+              stopReason: lastFinishReason,
+            ),
+          );
+        }
       } catch (e) {
+        if (isCancelled()) {
+          trace.finish('cancelled');
+          return;
+        }
+        _imageEncodePending = false;
         trace.finish('error');
         Log.error('GGUF inference error: $e');
-        yield ChatResponse(
-          type: ChatResponseType.error,
-          content: 'GGUF inference error: ${e.toString()}',
-        );
-        yield const ChatResponse(type: ChatResponseType.done);
+        if (isOnDeviceContextLimitError(e)) {
+          resetSession();
+          emitErrorAndDone(
+            ChatApiError(
+              message: 'GGUF inference error: $e',
+              code: ChatApiError.onDeviceContextLimitExceededCode,
+            ).encode(),
+          );
+        } else if (!_isDisposed && isBrokenLlamaEngineError(e)) {
+          final modelToReload = _currentModel;
+          final contextToReload = _currentContextLength;
+          final useGpuToReload = _currentUseGpu ?? false;
+          _session = null;
+          emitErrorAndDone(
+            ChatApiError(
+              message: 'GGUF inference error: $e',
+              code: ChatApiError.onDeviceEngineFailedCode,
+            ).encode(),
+          );
+          if (modelToReload != null && _retirementError == null) {
+            try {
+              await _lifecycle.run(() async {
+                await _unloadModel();
+                await _loadModel(
+                  modelToReload,
+                  contextLength: contextToReload ?? params.contextLength,
+                  useGpu: useGpuToReload,
+                );
+              });
+            } catch (recoveryError) {
+              Log.error('GGUF model recovery failed: $recoveryError');
+            }
+          }
+        } else {
+          emitErrorAndDone('GGUF inference error: $e');
+        }
+      } finally {
+        onGenerationStartedChanged(false);
+        if (isCancelled()) {
+          unawaited(iterator.cancel().catchError((Object _) {}));
+        } else {
+          await iterator.cancel().catchError((Object _) {});
+        }
       }
     } finally {
       // A listener that stops early (Stop, chat switch) lands here.
@@ -414,6 +626,21 @@ class OnDeviceLlamaService {
       if (identical(_activeGenerationFuture, generationCompleter.future)) {
         _activeGenerationFuture = null;
       }
+      if (!runDone.isCompleted) runDone.complete();
+      if (!isCancelledByListener() && !controller.isClosed) {
+        await controller.close();
+      }
+    }
+  }
+
+  static Future<llama.LlamaImageContent> _imageContent(String path) async {
+    try {
+      return llama.LlamaImageContent(
+        bytes: await ImageUploadUtils.prepareOnDeviceImageBytes(File(path)),
+      );
+    } catch (e) {
+      Log.warning('Could not downscale image $path: $e');
+      return llama.LlamaImageContent(path: path);
     }
   }
 
@@ -494,6 +721,7 @@ class OnDeviceLlamaService {
     );
     try {
       while (await cancellation.moveNext(iterator)) {
+        _imageEncodePending = false;
         trace.chunk();
         _restoreThreadPriorityIfDue();
         for (final choice in iterator.current.choices) {
@@ -566,6 +794,7 @@ class OnDeviceLlamaService {
     _currentUseGpu = null;
     _currentProjectorPath = null;
     _currentContextLength = null;
+    _imageEncodePending = false;
     if (engine != null) {
       try {
         await engine.dispose();

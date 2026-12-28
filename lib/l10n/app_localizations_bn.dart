@@ -9,6 +9,83 @@ class AppLocalizationsBn extends AppLocalizations {
   AppLocalizationsBn([String locale = 'bn']) : super(locale);
 
   @override
+  String get setup_question => 'আপনার এআই কোথায় চলবে?';
+
+  @override
+  String get setup_phone => 'এই ডিভাইসে';
+
+  @override
+  String get setup_phone_detail =>
+      'একবার ডাউনলোড করে অফলাইনে চ্যাট করুন। অ্যাকাউন্ট লাগবে না।';
+
+  @override
+  String get setup_computer => 'আমার কম্পিউটারে';
+
+  @override
+  String get setup_cloud => 'ক্লাউড সেবায়';
+
+  @override
+  String get setup_later => 'আগে ঘুরে দেখি';
+
+  @override
+  String get setup_start => 'এআই সেট আপ করুন';
+
+  @override
+  String get setup_browse => 'সব মডেল দেখুন';
+
+  @override
+  String get setup_download => 'ডাউনলোড করে চ্যাট করুন';
+
+  @override
+  String get setup_chat => 'চ্যাট শুরু করুন';
+
+  @override
+  String get setup_connect => 'সার্ভারে যুক্ত হোন';
+
+  @override
+  String get setup_highlight_offline_title => 'ব্যক্তিগত ও অফলাইন';
+
+  @override
+  String get setup_highlight_offline_desc =>
+      'কোনো অ্যাকাউন্ট ছাড়াই সরাসরি আপনার ডিভাইসে চলে — এয়ারপ্লেন মোডেও কাজ করে।';
+
+  @override
+  String get setup_highlight_servers_title => 'যেকোনো সময় ডেস্কটপ বা ক্লাউড';
+
+  @override
+  String get setup_highlight_servers_desc =>
+      'Ollama, LM Studio, OpenRouter, Requesty বা যেকোনো OpenAI-সামঞ্জস্যপূর্ণ সার্ভারে যুক্ত হোন।';
+
+  @override
+  String get setup_highlight_multimodal_title => 'ভয়েস, ছবি ও ডকুমেন্ট';
+
+  @override
+  String get setup_highlight_multimodal_desc =>
+      'অন-ডিভাইস ভয়েসে কথা বলুন, অথবা চ্যাটে সরাসরি ছবি ও PDF সংযুক্ত করুন।';
+
+  @override
+  String get setup_highlight_tools_title => 'পার্সোনা, মেমোরি ও টুলস';
+
+  @override
+  String get setup_highlight_tools_desc =>
+      'নিজের মতো সহকারী তৈরি করুন, পছন্দ সংরক্ষণ করুন এবং MCP টুল যুক্ত করুন।';
+
+  @override
+  String get setup_highlight_background_title =>
+      'ব্যাকগ্রাউন্ডে ডাউনলোড চলতে থাকে';
+
+  @override
+  String get setup_highlight_background_desc =>
+      'ডাউনলোড চলাকালে অন্য অ্যাপ ব্যবহার করতে পারেন — নোটিফিকেশনে অগ্রগতি দেখা যাবে।';
+
+  @override
+  String get setup_notification_title => 'ডাউনলোড চালু রাখুন';
+
+  @override
+  String get setup_notification_desc =>
+      'ডাউনলোডের অগ্রগতি দেখাতে এবং অন্য অ্যাপে গেলে ব্যাকগ্রাউন্ডে মডেল ডাউনলোড চালু রাখতে LocalMind একটি নোটিফিকেশন ব্যবহার করে।';
+
+  @override
   String get app_name => 'LocalMind';
 
   @override
@@ -412,6 +489,9 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get processing_prompt_label => 'প্রম্পট প্রক্রিয়া করা হচ্ছে…';
+
+  @override
+  String get processing_image_label => 'ছবি প্রক্রিয়া করা হচ্ছে…';
 
   @override
   String get generating_label => 'তৈরি করা হচ্ছে…';
@@ -1005,6 +1085,24 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get context_length_desc => 'ইতিহাসের উইন্ডো';
+
+  @override
+  String get context_sliding_title => 'Context shifting';
+
+  @override
+  String get context_sliding_desc =>
+      'Automatically drop older messages while keeping the system prompt when the context fills up.';
+
+  @override
+  String get context_history_limit_label => 'Recent messages to keep';
+
+  @override
+  String get context_history_limit_auto => 'Auto';
+
+  @override
+  String context_history_limit_count(int count) {
+    return '$count msgs';
+  }
 
   @override
   String get mcp_disabled_warning =>
@@ -4140,6 +4238,16 @@ class AppLocalizationsBn extends AppLocalizations {
       'Automatic1111, Forge বা SD.Next সার্ভার চালু করতে --api ব্যবহার করুন। এর মডেলগুলো ছবি চ্যাট ও picture ট্যাগে ছবি আঁকে।';
 
   @override
+  String get server_type_local_dream => 'Local Dream';
+
+  @override
+  String get server_type_local_dream_display => 'Local Dream';
+
+  @override
+  String get add_server_local_dream_subtitle =>
+      'Connect to Local Dream on this device (127.0.0.1:8808 in Host Mode or :8081) or over LAN for NPU/GPU image generation.';
+
+  @override
   String get stable_diffusion_options => 'ছবির বিকল্প';
 
   @override
@@ -4493,4 +4601,43 @@ class AppLocalizationsBn extends AppLocalizations {
   String on_device_context_length_limit(int tokens) {
     return 'Model maximum: $tokens tokens';
   }
+
+  @override
+  String get thinking_only_max_tokens_notice =>
+      'The model reached the max tokens limit while thinking and did not produce a final answer. Increase Max Tokens in chat settings or continue the reply.';
+
+  @override
+  String get thinking_only_no_answer_notice =>
+      'The model finished thinking without producing a final answer. Try regenerating or increasing Max Tokens.';
+
+  @override
+  String get limit_max_tokens => 'Limit max tokens';
+
+  @override
+  String get max_tokens_unlimited => 'Unlimited';
+
+  @override
+  String get limit_max_tokens_desc =>
+      'Turn off to let the server or model decide when to stop instead of capping each reply.';
+
+  @override
+  String setup_mounting_title(String model) {
+    return '$model মাউন্ট হচ্ছে';
+  }
+
+  @override
+  String get setup_mounting_desc =>
+      'মডেলটি মেমরিতে লোড হচ্ছে। প্রথমবার একটু সময় লাগতে পারে।';
+
+  @override
+  String setup_mounted_title(String model) {
+    return '$model প্রস্তুত';
+  }
+
+  @override
+  String get setup_mounted_note =>
+      'কম ক্ষমতার ডিভাইসে শুরুতে কিছুটা ধীর মনে হতে পারে। খুব বেশি ধীর হলে অন্য মডেল ব্যবহার করুন বা লোকাল সার্ভার ব্যবহার করুন।';
+
+  @override
+  String get setup_try_chatting => 'চ্যাট করে দেখুন';
 }

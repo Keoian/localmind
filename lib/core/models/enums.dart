@@ -198,6 +198,15 @@ const List<Voice> piperVoices = [
     gender: 'm',
     accent: 'US',
   ),
+  Voice(
+    id: 'pt_BR-faber-medium',
+    name: 'Faber',
+    engine: EngineId.piper,
+    family: 'Piper',
+    language: 'pt',
+    gender: 'm',
+    accent: 'BR',
+  ),
 ];
 
 /// Kokoro v0.19 speakers. The order is the model's speaker id (sid) order,
@@ -340,6 +349,11 @@ enum ServerType {
   /// Automatic1111-style Stable Diffusion API (`/sdapi/v1`). Image only:
   /// it has no chat endpoint, and every model it lists draws images.
   stableDiffusion,
+
+  /// Local Dream HTTP backend: connects to Host Mode control API (`:8808`)
+  /// and native `/generate` SSE backend (`:8081`), or directly to `:8081`.
+  /// Image only.
+  localDream,
 }
 
 extension ServerTypeLogoExtension on ServerType {
@@ -358,6 +372,7 @@ extension ServerTypeLogoExtension on ServerType {
       case ServerType.onDevice:
       case ServerType.standardCompute:
       case ServerType.stableDiffusion:
+      case ServerType.localDream:
         return null;
     }
   }

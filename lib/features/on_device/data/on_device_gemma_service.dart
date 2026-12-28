@@ -47,7 +47,11 @@ bool isCorruptedOnDeviceEngineError(Object error) {
   return message.contains('failed to invoke the compiled model') ||
       message.contains('per_layer_embedding_lookup') ||
       message.contains('failed_precondition') ||
-      message.contains('internal: error');
+      message.contains('internal: error') ||
+      message.contains('client shut down') ||
+      message.contains('model is closed') ||
+      message.contains('model was closed') ||
+      message.contains('unusable after a llama.cpp exception');
 }
 
 /// Whether [error] indicates the prompt or conversation exceeded the active
@@ -80,6 +84,45 @@ class NativeGenerationDrainTimeout extends TimeoutException {
         'Native generation is still stopping; retry once it finishes.',
         duration,
       );
+}
+
+/// The backend to request for the vision encoder, which LiteRT otherwise runs
+/// on the CPU even when the GPU is selected. Null keeps the engine's choice.
+/// Android only: LiteRT's vision encoders do not prepare on the Metal delegate
+/// (LiteRT-LM#2461).
+@visibleForTesting
+PreferredBackend? preferredVisionBackendFor({
+  required PreferredBackend backend,
+  required bool supportsVision,
+  required bool isBuiltIn,
+  required TargetPlatform platform,
+}) =>
+    supportsVision &&
+        !isBuiltIn &&
+        backend == PreferredBackend.gpu &&
+        platform == TargetPlatform.android
+    ? PreferredBackend.gpu
+    : null;
+
+/// Loads with [visionBackend], and once more without it if that fails or if
+/// [isUsable] rejects the result.
+@visibleForTesting
+Future<T> loadWithVisionFallback<T>({
+  required PreferredBackend? visionBackend,
+  required Future<T> Function(PreferredBackend? visionBackend) load,
+  bool Function(T model)? isUsable,
+  Future<void> Function(T model)? discard,
+}) async {
+  if (visionBackend == null) return load(null);
+  try {
+    final model = await load(visionBackend);
+    if (isUsable == null || isUsable(model)) return model;
+    Log.warning('Vision on $visionBackend degraded the model, reloading');
+    await discard?.call(model);
+  } catch (e) {
+    Log.warning('Could not load the vision encoder on $visionBackend: $e');
+  }
+  return load(null);
 }
 
 @visibleForTesting
@@ -517,11 +560,24 @@ class OnDeviceGemmaService implements OnDeviceInferenceService {
       spec,
     );
 
-    _model = await FlutterEdgeAi.getActiveModel(
-      maxTokens: effectiveMaxTokens,
-      preferredBackend: backend,
-      supportImage: model.supportsVision,
-      maxNumImages: model.supportsVision ? 5 : null,
+    _model = await loadWithVisionFallback<InferenceModel>(
+      visionBackend: preferredVisionBackendFor(
+        backend: backend,
+        supportsVision: model.supportsVision,
+        isBuiltIn: model.isBuiltIn,
+        platform: defaultTargetPlatform,
+      ),
+      load: (visionBackend) => FlutterEdgeAi.getActiveModel(
+        maxTokens: effectiveMaxTokens,
+        preferredBackend: backend,
+        preferredVisionBackend: visionBackend,
+        supportImage: model.supportsVision,
+        maxNumImages: model.supportsVision ? 5 : null,
+      ),
+      // LiteRT answers a failed GPU load by running the text model on the
+      // CPU; the GPU vision encoder must not cost the text model its GPU.
+      isUsable: (loaded) => loaded.activeBackend != PreferredBackend.cpu,
+      discard: (loaded) => loaded.close(),
     );
     _currentModelId = modelId;
     _currentBackend = backend;
@@ -693,13 +749,28 @@ class OnDeviceGemmaService implements OnDeviceInferenceService {
       if (staleModel != null) {
         await _drainGenerations();
         for (final session in _sessions.toList()) {
-          await session.close();
+          try {
+            await session.close();
+          } on NativeGenerationDrainTimeout {
+            rethrow;
+          } catch (error) {
+            Log.warning(
+              'Error closing on-device session during recovery: $error',
+            );
+            _sessions.remove(session);
+          }
         }
         try {
           await staleModel.close();
         } catch (error) {
-          Log.warning('Error awaiting stale Gemma model shutdown: $error');
-          rethrow;
+          if (_isClosedClientError(error)) {
+            Log.warning(
+              'On-device model was already closed during recovery: $error',
+            );
+          } else {
+            Log.warning('Error awaiting stale Gemma model shutdown: $error');
+            rethrow;
+          }
         }
       }
       _model = null;
@@ -717,17 +788,35 @@ class OnDeviceGemmaService implements OnDeviceInferenceService {
   Future<void> unloadModel() => _lifecycle.run(_unloadModel);
 
   Future<void> _unloadModel() async {
-    if (_model != null) {
-      await _drainGenerations();
-      for (final session in _sessions.toList()) {
-        await session.close();
-      }
+    final model = _model;
+    if (model == null) {
+      _currentModelId = null;
+      _currentBackend = null;
+      return;
+    }
+
+    await _drainGenerations();
+    for (final session in _sessions.toList()) {
       try {
-        await _model!.close();
+        await session.close();
+      } on NativeGenerationDrainTimeout {
+        rethrow;
       } catch (e) {
+        Log.warning('Error closing on-device session during unload: $e');
+        _sessions.remove(session);
+      }
+    }
+
+    try {
+      await model.close();
+    } catch (e) {
+      if (_isClosedClientError(e)) {
+        Log.warning('On-device model was already closed during unload: $e');
+      } else {
         Log.error('Error closing model: $e');
         rethrow;
       }
+    } finally {
       _model = null;
       _currentModelId = null;
       _currentBackend = null;

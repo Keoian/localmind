@@ -12,13 +12,6 @@ import 'models/message.dart';
 import 'tools/tool_definition.dart';
 
 class SmartReplyService {
-  /// How many suggestions are shown under a reply.
-  static const int maxSuggestions = 3;
-
-  /// Longest suggestion that still reads as a chip. Longer ones are dropped
-  /// rather than cut short.
-  static const int maxSuggestionLength = 80;
-
   /// Room for the model to think briefly and still finish three short
   /// replies. Models that can't switch thinking off spent the old limit of
   /// 128 tokens before writing anything.
@@ -100,8 +93,8 @@ class SmartReplyService {
   }
 
   /// [params] for a suggestion request: the chat's own settings with a low
-  /// temperature, a small output limit, and thinking off where the model
-  /// allows it.
+  /// temperature, a small output limit that is always sent, and thinking
+  /// off where the model allows it.
   ///
   /// Thinking is left as the chat has it when the model can't run without
   /// it, or doesn't offer "off". Sending a different effort there would
@@ -111,7 +104,11 @@ class SmartReplyService {
     ChatParameters params, {
     bool reasoningMandatory = false,
   }) {
-    final adjusted = params.copyWith(temperature: 0.2, maxTokens: _maxTokens);
+    final adjusted = params.copyWith(
+      temperature: 0.2,
+      maxTokens: _maxTokens,
+      sendMaxTokens: true,
+    );
     if (params.reasoningEnabled != true || reasoningMandatory) return adjusted;
     final allowed = params.reasoningAllowedOptions
         ?.map((option) => option.trim().toLowerCase())
@@ -155,7 +152,6 @@ class SmartReplyService {
     try {
       final completer = Completer<String>();
       String accumulatedContent = '';
-      var finished = true;
 
       final stream = chatService.sendMessage(
         server: server,
@@ -209,12 +205,11 @@ class SmartReplyService {
         const Duration(seconds: 15),
         onTimeout: () {
           subscription?.cancel();
-          finished = false;
           return accumulatedContent;
         },
       );
 
-      return parseSuggestions(rawResponse, finished: finished);
+      return _parseSuggestions(rawResponse);
     } catch (e) {
       Log.warning('LLM SmartReply generation failed: $e');
       return [];
@@ -259,6 +254,8 @@ class SmartReplyService {
     final suggestionParams = params.copyWith(
       temperature: 0.7,
       maxTokens: 256,
+      sendMaxTokens: true,
+      reasoningEnabled: params.reasoningEnabled == null ? null : false,
       systemPrompt:
           'You write realistic user messages for chat conversations. Output only the user message text.',
     );
@@ -328,95 +325,97 @@ class SmartReplyService {
     return cleaned;
   }
 
-  static final RegExp _jsonString = RegExp(r'"(?:[^"\\]|\\.)*"');
+  static final RegExp _codeFence = RegExp(
+    r'^\s*```[\w-]*|```\s*$',
+    multiLine: true,
+  );
 
-  /// Turns the model's answer into at most [maxSuggestions] suggestions.
-  ///
-  /// [finished] is false when the answer was stopped part-way. Whatever was
-  /// being written at that point is dropped, so half a reply never becomes
-  /// a suggestion.
-  @visibleForTesting
-  static List<String> parseSuggestions(String text, {bool finished = true}) {
-    final cleaned = text.trim();
-    if (cleaned.isEmpty) return [];
+  /// A `[` that opens a JSON array, as opposed to one inside a sentence.
+  static final RegExp _arrayStart = RegExp(r'''\[\s*(?=["'{\[\]]|$)''');
 
-    // 1. A JSON array, as asked for.
-    final startIdx = cleaned.indexOf('[');
-    if (startIdx != -1) {
-      final endIdx = cleaned.lastIndexOf(']');
-      if (endIdx > startIdx) {
-        try {
-          final decoded = jsonDecode(cleaned.substring(startIdx, endIdx + 1));
-          if (decoded is List) return _accept(decoded.whereType<String>());
-        } catch (_) {
-          // Not valid JSON; see what can be salvaged below.
-        }
-      }
+  /// A finished JSON string, and the `:` after it when it is an object key.
+  static final RegExp _quotedString = RegExp(r'("(?:\\.|[^"\\\n])*")(\s*:)?');
 
-      // 2. An array that was cut off or is malformed: keep the strings that
-      // were completed and leave the unfinished one out.
-      final completed = <String>[];
-      for (final match in _jsonString.allMatches(cleaned, startIdx)) {
-        try {
-          final value = jsonDecode(match.group(0)!);
-          if (value is String) completed.add(value);
-        } catch (_) {
-          // Skip a string with a broken escape.
-        }
-      }
-      final salvaged = _accept(completed);
-      if (salvaged.isNotEmpty) return salvaged;
-    }
+  /// Anything worth showing: a letter or digit in any language, or an emoji.
+  static final RegExp _readable = RegExp(r'[\p{L}\p{N}\p{So}]', unicode: true);
 
-    // 3. One suggestion per line (numbered list, bullet points, etc.).
-    final lines = [
-      for (final line in cleaned.split('\n'))
-        if (line.trim().isNotEmpty) line.trim(),
-    ];
-    if (!finished && lines.isNotEmpty) lines.removeLast();
+  List<String> _parseSuggestions(String text) {
+    final cleaned = text.replaceAll(_codeFence, '').trim();
+    final start = _arrayStart.firstMatch(cleaned)?.start;
 
-    final suggestions = <String>[];
-    for (var line in lines) {
-      // Remove numbered list prefixes like "1. ", "2)", etc.
-      // Also remove bullet points like "- ", "* "
-      line = line.replaceFirst(RegExp(r'^(\d+\.\s*|\d+\)\s*|[-*+]\s*)'), '');
-      line = line.trim();
+    // A reply that is an array is never read line by line: that would offer
+    // its brackets and unfinished strings as replies.
+    final suggestions = start == null
+        ? _parseLines(cleaned)
+        : _parseArray(cleaned.substring(start));
 
-      // Pieces of JSON or of a code block, and lead-ins such as
-      // "Here are three replies:", are not suggestions.
-      if (line.startsWith('[') ||
-          line.startsWith('{') ||
-          line.startsWith('```') ||
-          line.endsWith(':')) {
-        continue;
-      }
-
-      // Strip surrounding quotes if present
-      if (line.length >= 2 &&
-          ((line.startsWith('"') && line.endsWith('"')) ||
-              (line.startsWith("'") && line.endsWith("'")))) {
-        line = line.substring(1, line.length - 1).trim();
-      }
-
-      suggestions.add(line);
-    }
-    return _accept(suggestions);
+    return suggestions
+        .map((s) => s.trim())
+        .where(_readable.hasMatch)
+        .take(3)
+        .toList();
   }
 
-  /// The first [maxSuggestions] usable entries: not empty, not repeated and
-  /// short enough to be a chip.
-  static List<String> _accept(Iterable<String> candidates) {
-    final accepted = <String>[];
-    for (final candidate in candidates) {
-      final suggestion = candidate.trim();
-      if (suggestion.isEmpty || suggestion.length > maxSuggestionLength) {
-        continue;
-      }
-      if (accepted.contains(suggestion)) continue;
-      accepted.add(suggestion);
-      if (accepted.length == maxSuggestions) break;
+  /// Reads a JSON array, or the finished strings of a cut off or broken one.
+  Iterable<String> _parseArray(String text) {
+    try {
+      final end = text.lastIndexOf(']');
+      final decoded = jsonDecode(text.substring(0, end + 1));
+      if (decoded is List) return decoded.map(_replyText).nonNulls;
+    } on FormatException {
+      // Cut off or malformed: salvage what is complete.
     }
-    return accepted;
+
+    return _quotedString
+        .allMatches(text)
+        .where((match) => match[2] == null)
+        .map((match) => _unquote(match[1]!));
+  }
+
+  String _unquote(String literal) {
+    try {
+      return jsonDecode(literal) as String;
+    } on FormatException {
+      // An escape JSON doesn't allow, such as \'.
+      return literal.substring(1, literal.length - 1).replaceAll(r"\'", "'");
+    }
+  }
+
+  /// The text of one array item, or null when it has none.
+  String? _replyText(Object? item) {
+    if (item is String) return item;
+    if (item is num) return '$item';
+    if (item is! Map) return null;
+    final named = item['text'] ?? item['reply'];
+    if (named is String) return named;
+    final strings = item.values.whereType<String>();
+    return strings.length == 1 ? strings.first : null;
+  }
+
+  /// Numbered lists, bullet points, or one reply per line.
+  Iterable<String> _parseLines(String text) {
+    return text.split('\n').map(_cleanLine).where((line) => line.length < 100);
+  }
+
+  String _cleanLine(String line) {
+    // Remove numbered list prefixes like "1. ", "2)", etc.
+    // Also remove bullet points like "- ", "* "
+    final item = line
+        .trim()
+        .replaceFirst(RegExp(r'^(\d+\.\s*|\d+\)\s*|[-*+]\s*)'), '')
+        .replaceFirst(RegExp(r'[\s,]+$'), '')
+        .trim();
+
+    // Strip surrounding quotes, or a single stray double quote.
+    if (item.length > 1 &&
+        ((item.startsWith('"') && item.endsWith('"')) ||
+            (item.startsWith("'") && item.endsWith("'")))) {
+      return item.substring(1, item.length - 1);
+    }
+    if ('"'.allMatches(item).length == 1) {
+      return item.replaceFirst(RegExp(r'^"|"$'), '');
+    }
+    return item;
   }
 
   /// Matches any of [terms] as whole words, so "plan" is not found in

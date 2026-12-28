@@ -24,6 +24,14 @@ class AppSettings {
   /// remote servers that manage their own context (LM Studio) receive no
   /// `context_length`, so the server's configured value is kept.
   final bool contextLengthOverridden;
+
+  /// When true, older conversation messages are dropped automatically to fit
+  /// inside the active context window while preserving the system prompt.
+  final bool contextSlidingEnabled;
+
+  /// Optional hard cap on how many recent non-system messages to keep when
+  /// [contextSlidingEnabled] is true. Null uses automatic token-budget sliding.
+  final int? contextHistoryLimit;
   final ThemeMode themeMode;
   final double fontSize;
   final bool showSystemMessages;
@@ -128,6 +136,11 @@ class AppSettings {
   final bool sendTemperature;
   final bool sendTopP;
 
+  /// Whether a per-reply max token limit is sent to servers / applied locally.
+  /// When false, remote requests omit the limit so the server or model decides
+  /// when to stop, and on-device runtimes use the full context window.
+  final bool sendMaxTokens;
+
   /// Whether downloads may continue while the app is backgrounded.
   final bool allowBackgroundDownloads;
 
@@ -181,12 +194,20 @@ class AppSettings {
     _ => null,
   };
 
+  /// [value] as a sliding-window history message limit, or null for Auto mode.
+  static int? contextHistoryLimitFrom(Object? value) => switch (value) {
+    final num limit when limit >= 2 => limit.toInt().clamp(2, 200),
+    _ => null,
+  };
+
   AppSettings({
     this.temperature = 0.7,
     this.topP = 0.9,
     this.maxTokens = 2048,
     this.contextLength = 4096,
     this.contextLengthOverridden = false,
+    this.contextSlidingEnabled = true,
+    this.contextHistoryLimit,
     this.themeMode = ThemeMode.dark,
     this.fontSize = 16.0,
     this.showSystemMessages = false,
@@ -246,7 +267,8 @@ class AppSettings {
     this.alwaysShowContextUsage = false,
     this.sendTemperature = true,
     this.sendTopP = true,
-    this.allowBackgroundDownloads = false,
+    this.sendMaxTokens = true,
+    this.allowBackgroundDownloads = true,
     this.downloadOverWifiOnly = true,
     this.defaultSystemPrompt = '',
     this.memoryEnabled = true,
@@ -264,6 +286,8 @@ class AppSettings {
     int? maxTokens,
     int? contextLength,
     bool? contextLengthOverridden,
+    bool? contextSlidingEnabled,
+    Object? contextHistoryLimit = _unset,
     ThemeMode? themeMode,
     double? fontSize,
     bool? showSystemMessages,
@@ -321,6 +345,7 @@ class AppSettings {
     bool? alwaysShowContextUsage,
     bool? sendTemperature,
     bool? sendTopP,
+    bool? sendMaxTokens,
     bool? allowBackgroundDownloads,
     bool? downloadOverWifiOnly,
     String? defaultSystemPrompt,
@@ -339,6 +364,11 @@ class AppSettings {
       contextLength: contextLength ?? this.contextLength,
       contextLengthOverridden:
           contextLengthOverridden ?? this.contextLengthOverridden,
+      contextSlidingEnabled:
+          contextSlidingEnabled ?? this.contextSlidingEnabled,
+      contextHistoryLimit: identical(contextHistoryLimit, _unset)
+          ? this.contextHistoryLimit
+          : contextHistoryLimit as int?,
       themeMode: themeMode ?? this.themeMode,
       fontSize: fontSize ?? this.fontSize,
       showSystemMessages: showSystemMessages ?? this.showSystemMessages,
@@ -428,6 +458,7 @@ class AppSettings {
           alwaysShowContextUsage ?? this.alwaysShowContextUsage,
       sendTemperature: sendTemperature ?? this.sendTemperature,
       sendTopP: sendTopP ?? this.sendTopP,
+      sendMaxTokens: sendMaxTokens ?? this.sendMaxTokens,
       allowBackgroundDownloads:
           allowBackgroundDownloads ?? this.allowBackgroundDownloads,
       downloadOverWifiOnly: downloadOverWifiOnly ?? this.downloadOverWifiOnly,
@@ -450,6 +481,8 @@ class AppSettings {
       'maxTokens': maxTokens,
       'contextLength': contextLength,
       'contextLengthOverridden': contextLengthOverridden,
+      'contextSlidingEnabled': contextSlidingEnabled,
+      'contextHistoryLimit': contextHistoryLimit,
       'themeMode': themeMode.index,
       'fontSize': fontSize,
       'showSystemMessages': showSystemMessages,
@@ -507,6 +540,7 @@ class AppSettings {
       'alwaysShowContextUsage': alwaysShowContextUsage,
       'sendTemperature': sendTemperature,
       'sendTopP': sendTopP,
+      'sendMaxTokens': sendMaxTokens,
       'allowBackgroundDownloads': allowBackgroundDownloads,
       'downloadOverWifiOnly': downloadOverWifiOnly,
       'defaultSystemPrompt': defaultSystemPrompt,
@@ -538,6 +572,8 @@ class AppSettings {
       contextLengthOverridden:
           map['contextLengthOverridden'] as bool? ??
           ((map['contextLength'] as num?)?.toInt() ?? 4096) != 4096,
+      contextSlidingEnabled: map['contextSlidingEnabled'] as bool? ?? true,
+      contextHistoryLimit: contextHistoryLimitFrom(map['contextHistoryLimit']),
       themeMode: ThemeMode.values[map['themeMode'] ?? 2],
       fontSize: map['fontSize']?.toDouble() ?? 16.0,
       showSystemMessages: map['showSystemMessages'] ?? false,
@@ -601,7 +637,10 @@ class AppSettings {
       alwaysShowContextUsage: map['alwaysShowContextUsage'] == true,
       sendTemperature: map['sendTemperature'] ?? true,
       sendTopP: map['sendTopP'] ?? true,
-      allowBackgroundDownloads: map['allowBackgroundDownloads'] ?? false,
+      sendMaxTokens: map['sendMaxTokens'] is bool
+          ? map['sendMaxTokens'] as bool
+          : true,
+      allowBackgroundDownloads: map['allowBackgroundDownloads'] ?? true,
       downloadOverWifiOnly: map['downloadOverWifiOnly'] ?? true,
       defaultSystemPrompt: map['defaultSystemPrompt'] as String? ?? '',
       memoryEnabled: map['memoryEnabled'] as bool? ?? true,
