@@ -25,6 +25,7 @@ Widget _host({
   required int totalTokenCount,
   required int contextLength,
   bool alwaysShow = false,
+  bool contextLengthAssumed = false,
 }) {
   return ProviderScope(
     overrides: [
@@ -34,6 +35,7 @@ Widget _host({
           topP: 0.9,
           maxTokens: 2048,
           contextLength: contextLength,
+          contextLengthAssumed: contextLengthAssumed,
         ),
       ),
       chatProvider.overrideWith(_TestChatNotifier.new),
@@ -66,6 +68,41 @@ void main() {
 
     expect(find.text('16384'), findsOneWidget);
     expect(find.text('50.0%'), findsOneWidget);
+  });
+
+  testWidgets('says when the context length is only the app default', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        totalTokenCount: 7910,
+        contextLength: 4096,
+        contextLengthAssumed: true,
+      ),
+    );
+    await tester.tap(find.byType(TokenUsageIndicator));
+    await tester.pumpAndSettle();
+
+    expect(find.text('4096 (app default)'), findsOneWidget);
+    expect(find.text('4096'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('token_usage_assumed_note')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('gives a set or reported context length as the plain number', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_host(totalTokenCount: 4000, contextLength: 4096));
+    await tester.tap(find.byType(TokenUsageIndicator));
+    await tester.pumpAndSettle();
+
+    expect(find.text('4096'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('token_usage_assumed_note')),
+      findsNothing,
+    );
   });
 
   testWidgets('stays hidden under half the context by default', (tester) async {

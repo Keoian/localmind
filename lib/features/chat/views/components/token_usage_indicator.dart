@@ -30,6 +30,9 @@ class TokenUsageIndicator extends ConsumerWidget {
     final contextLength = ref.watch(
       chatParamsProvider.select((params) => params.contextLength),
     );
+    final contextLengthAssumed = ref.watch(
+      chatParamsProvider.select((params) => params.contextLengthAssumed),
+    );
 
     // totalTokenCount only updates once a response finishes (it's the real
     // server-reported count), so while one is streaming in, grow the ring
@@ -61,7 +64,12 @@ class TokenUsageIndicator extends ConsumerWidget {
     // how full it is says enough at a glance, and a tap gives the numbers.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => _showTokenUsageSheet(context, contextLength, ratio),
+      onTap: () => _showTokenUsageSheet(
+        context,
+        contextLength,
+        ratio,
+        contextLengthAssumed: contextLengthAssumed,
+      ),
       child: SizedBox(
         width: _tapTargetSize,
         height: _tapTargetSize,
@@ -88,8 +96,9 @@ class TokenUsageIndicator extends ConsumerWidget {
   void _showTokenUsageSheet(
     BuildContext context,
     int contextLength,
-    double ratio,
-  ) {
+    double ratio, {
+    required bool contextLengthAssumed,
+  }) {
     final l10n = AppLocalizations.of(context)!;
     showModalBottomSheet(
       context: context,
@@ -112,12 +121,26 @@ class TokenUsageIndicator extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 _usageRow(l10n.total_tokens_label, '$totalTokenCount', muted),
-                _usageRow(l10n.context_length, '$contextLength', muted),
+                _usageRow(
+                  l10n.context_length,
+                  contextLengthAssumed
+                      ? l10n.context_length_assumed_value('$contextLength')
+                      : '$contextLength',
+                  muted,
+                ),
                 _usageRow(
                   l10n.usage_percent_label,
                   '${(ratio * 100).toStringAsFixed(1)}%',
                   muted,
                 ),
+                if (contextLengthAssumed) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.context_length_assumed_note,
+                    key: const ValueKey('token_usage_assumed_note'),
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                ],
               ],
             ),
           ),

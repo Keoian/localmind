@@ -2115,6 +2115,18 @@ abstract class AppLocalizations {
   /// **'{count} msgs'**
   String context_history_limit_count(int count);
 
+  /// Explains the Auto choice under the recent-message limit chips
+  ///
+  /// In en, this message translates to:
+  /// **'Sends as many recent messages as fit the context.'**
+  String get context_history_limit_auto_note;
+
+  /// Explains a chosen recent-message limit under the chips: it always applies, and tool calls do not count as messages
+  ///
+  /// In en, this message translates to:
+  /// **'Sends at most the last {count} messages, even when more would fit. A question and the whole reply to it count as two, whatever tools the reply used.'**
+  String context_history_limit_count_note(int count);
+
   /// Warning when MCP is disabled
   ///
   /// In en, this message translates to:
@@ -3914,6 +3926,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{ctx} ctx'**
   String context_chip(String ctx);
+
+  /// Context length chip when the length is the app's default because the server reported none.
+  ///
+  /// In en, this message translates to:
+  /// **'{ctx} ctx (app default)'**
+  String context_chip_assumed(String ctx);
+
+  /// Context length value when it is the app's default because the server reported none.
+  ///
+  /// In en, this message translates to:
+  /// **'{ctx} (app default)'**
+  String context_length_assumed_value(String ctx);
+
+  /// Explains that the shown context length is the app's default and where to change it.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not report a context length for this model, so the app\'s default is used. If the model\'s real context is different, set it under Context Length in the model picker.'**
+  String get context_length_assumed_note;
 
   /// Button to unload all loaded models
   ///

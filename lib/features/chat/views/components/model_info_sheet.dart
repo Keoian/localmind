@@ -34,7 +34,10 @@ Future<void> showModelInfoSheet(
   if (!context.mounted) return;
 
   final displayName = model?.displayName ?? modelId;
-  final contextLength = ref.read(chatParamsProvider).contextLength;
+  final chatParams = ref.read(chatParamsProvider);
+  final contextLength = chatParams.contextLengthAssumed
+      ? l10n.context_length_assumed_value('${chatParams.contextLength}')
+      : '${chatParams.contextLength}';
   final identifier = model?.id ?? modelId;
 
   final capabilities = <String>[
@@ -61,10 +64,7 @@ Future<void> showModelInfoSheet(
                 label: l10n.model_capabilities,
                 value: capabilities.join(', '),
               ),
-            _ModelInfoRow(
-              label: l10n.context_length,
-              value: contextLength.toString(),
-            ),
+            _ModelInfoRow(label: l10n.context_length, value: contextLength),
             if ((model?.serverType == ServerType.openRouter ||
                     model?.serverType == ServerType.requesty) &&
                 model?.pricingLabel != null)

@@ -259,6 +259,68 @@ void main() {
       expect(sent, hasLength(3));
     },
   );
+
+  group('smartRepliesProvider and the context budget', () {
+    // An earlier exchange, then one whose answer is [answerLength] long.
+    List<Message> chat({required int answerLength}) => [
+      for (final (id, role, content) in [
+        ('user-1', MessageRole.user, 'What are stars?'),
+        ('assistant-0', MessageRole.assistant, 'b' * 600),
+        ('user-2', MessageRole.user, 'How do they form?'),
+        ('assistant-1', MessageRole.assistant, 'a' * answerLength),
+      ])
+        Message(
+          id: id,
+          conversationId: 'conv-1',
+          role: role,
+          content: content,
+          status: MessageStatus.complete,
+          createdAt: DateTime.utc(2026, 8, 15),
+        ),
+    ];
+
+    test('asks with the chat cut to the context, like a chat turn', () async {
+      List<Message>? sent;
+      final container = _smartReplyContainer(
+        smartReplyEnabled: true,
+        messages: chat(answerLength: 900),
+        contextLength: 1200,
+        chatService: _SequentialTrackingChatService(
+          onSend: (_) {},
+          onRequest: (messages) => sent = messages,
+        ),
+      );
+      addTearDown(container.dispose);
+
+      final replies = await container.read(smartRepliesProvider.future);
+
+      expect(replies, ['Tell me more', 'How do they form?']);
+      // The first exchange made way for the instruction and the answer to
+      // it; the exchange being replied to is whole.
+      expect(sent!.map((message) => message.id), [
+        'user-2',
+        'assistant-1',
+        'smart-reply-prompt',
+      ]);
+    });
+
+    test('does not ask when the chat leaves no room in the context', () async {
+      var requests = 0;
+      final container = _smartReplyContainer(
+        smartReplyEnabled: true,
+        messages: chat(answerLength: 3000),
+        contextLength: 1200,
+        chatService: _SequentialTrackingChatService(onSend: (_) => requests++),
+      );
+      addTearDown(container.dispose);
+
+      final replies = await container.read(smartRepliesProvider.future);
+
+      expect(requests, 0);
+      // The stock replies stand in, as they do for a request that failed.
+      expect(replies, isNotEmpty);
+    });
+  });
 }
 
 ProviderContainer _smartReplyContainer({
@@ -266,6 +328,8 @@ ProviderContainer _smartReplyContainer({
   required ChatService chatService,
   List<String>? cachedReplies,
   String? systemPrompt,
+  List<Message>? messages,
+  int? contextLength,
 }) {
   final conversation = Conversation(
     id: 'conv-1',
@@ -290,16 +354,19 @@ ProviderContainer _smartReplyContainer({
       chatProvider.overrideWith(
         () => _MockChatNotifier(
           initialState: ChatState(
-            messages: [
-              Message(
-                id: 'assistant-1',
-                conversationId: 'conv-1',
-                role: MessageRole.assistant,
-                content: 'Stars are massive celestial bodies made of plasma.',
-                status: MessageStatus.complete,
-                createdAt: DateTime.utc(2026, 8, 15),
-              ),
-            ],
+            messages:
+                messages ??
+                [
+                  Message(
+                    id: 'assistant-1',
+                    conversationId: 'conv-1',
+                    role: MessageRole.assistant,
+                    content:
+                        'Stars are massive celestial bodies made of plasma.',
+                    status: MessageStatus.complete,
+                    createdAt: DateTime.utc(2026, 8, 15),
+                  ),
+                ],
           ),
         ),
       ),
@@ -309,7 +376,10 @@ ProviderContainer _smartReplyContainer({
       onDeviceEngineProvider.overrideWith(_TestOnDeviceEngineNotifier.new),
       voiceModeProvider.overrideWith(_TestVoiceModeNotifier.new),
       settingsProvider.overrideWith(
-        () => _TestSettingsNotifier(smartReplyEnabled: smartReplyEnabled),
+        () => _TestSettingsNotifier(
+          smartReplyEnabled: smartReplyEnabled,
+          contextLength: contextLength,
+        ),
       ),
     ],
   );
@@ -435,14 +505,19 @@ class _TestOnDeviceEngineNotifier extends OnDeviceEngineNotifier {
 }
 
 class _TestSettingsNotifier extends SettingsNotifier {
-  _TestSettingsNotifier({this.smartReplyEnabled = true});
+  _TestSettingsNotifier({this.smartReplyEnabled = true, this.contextLength});
 
   final bool smartReplyEnabled;
+
+  /// A context length the user set, or null for the app's default.
+  final int? contextLength;
 
   @override
   AppSettings build() => AppSettings(
     smartReplyEnabled: smartReplyEnabled,
     smartRepliesUsePersona: false,
     autoGenerateTitle: true,
+    contextLength: contextLength ?? AppSettings().contextLength,
+    contextLengthOverridden: contextLength != null,
   );
 }

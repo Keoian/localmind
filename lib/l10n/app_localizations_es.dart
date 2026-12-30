@@ -1106,6 +1106,15 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get context_history_limit_auto_note =>
+      'Sends as many recent messages as fit the context.';
+
+  @override
+  String context_history_limit_count_note(int count) {
+    return 'Sends at most the last $count messages, even when more would fit. A question and the whole reply to it count as two, whatever tools the reply used.';
+  }
+
+  @override
   String get mcp_disabled_warning =>
       'MCP está deshabilitado globalmente. Habilítelo en Ajustes para usar estas funciones.';
 
@@ -2107,6 +2116,20 @@ class AppLocalizationsEs extends AppLocalizations {
   String context_chip(String ctx) {
     return '$ctx ctx';
   }
+
+  @override
+  String context_chip_assumed(String ctx) {
+    return '$ctx ctx (app default)';
+  }
+
+  @override
+  String context_length_assumed_value(String ctx) {
+    return '$ctx (app default)';
+  }
+
+  @override
+  String get context_length_assumed_note =>
+      'The server did not report a context length for this model, so the app\'s default is used. If the model\'s real context is different, set it under Context Length in the model picker.';
 
   @override
   String get unload_all_models => 'Descargar todos los modelos';

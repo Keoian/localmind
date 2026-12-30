@@ -11,12 +11,23 @@ import 'chat_service.dart';
 import 'models/chat_parameters.dart';
 import 'models/message.dart';
 import 'tools/tool_definition.dart';
+import '../utils/context_window_trimmer.dart';
 
 class SmartReplyService {
   /// Room for the model to think briefly and still finish three short
   /// replies. Models that can't switch thinking off spent the old limit of
   /// 128 tokens before writing anything.
   static const int _maxTokens = 512;
+
+  /// The room a suggestion request needs for its answer, for budgeting.
+  static const int replyTokens = _maxTokens;
+
+  /// The tokens a suggestion request adds after the chat: its instruction,
+  /// counted in its longer form.
+  static int instructionTokens({required bool matchPersonaTone}) =>
+      estimateTextTokens(
+        instructionFor(matchPersonaTone: matchPersonaTone, hasTools: true),
+      );
 
   static final RegExp _greetingPattern = RegExp(
     r'\b(?:hello|hi|hey|greetings|good morning|good afternoon|good evening|welcome)\b',
@@ -261,6 +272,21 @@ class SmartReplyService {
           'You write realistic user messages for chat conversations. Output only the user message text.',
     );
 
+    // Budgeted like a chat turn: older turns give way to the instruction.
+    // With no turn left to go by, or no room at all, nothing is asked. A
+    // context length that is only the app's default is no reason to hold
+    // back: the request then goes out whole.
+    final request = [...messages, promptMessage];
+    final fit = fitMessagesToContextWindow(
+      messages: request,
+      contextLength: params.contextLength,
+      maxHistoryMessages: params.contextHistoryLimit,
+      slidingWindowEnabled: params.contextSlidingEnabled,
+      replyReserveTokens: suggestionParams.maxTokens,
+    );
+    final cut = fit.fits && fit.messages.length > 1;
+    if (!cut && !params.contextLengthAssumed) return null;
+
     try {
       final completer = Completer<String>();
       var accumulatedContent = '';
@@ -268,7 +294,7 @@ class SmartReplyService {
       final stream = chatService.sendMessage(
         server: server,
         modelId: modelId,
-        messages: [...messages, promptMessage],
+        messages: cut ? fit.messages : request,
         params: suggestionParams,
       );
 

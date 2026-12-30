@@ -759,15 +759,16 @@ class ServerApiService {
   }
 
   /// The context length an OpenAI-compatible model list entry reports.
-  /// Servers name it differently. `meta.n_ctx` is the context the model is
-  /// loaded with, where a llama.cpp-style server lists it, so it comes first:
-  /// the rest are maximums the loaded model may not reach. Those are
-  /// `max_context_length` (LM Studio), `max_model_len` (vLLM),
-  /// `context_length` or `context_window` (hosted APIs), and
+  /// Servers name it differently. `meta.n_ctx` (llama.cpp-style) and
+  /// `loaded_context_length` (LM Studio) are the context the model is loaded
+  /// with, so they come first: the rest are maximums the loaded model may
+  /// not reach. Those are `max_context_length` (LM Studio), `max_model_len`
+  /// (vLLM), `context_length` or `context_window` (hosted APIs), and
   /// `meta.n_ctx_train` (llama.cpp, the model's training maximum).
   int? _openAICompatibleContextLength(Map item, Map meta) {
     for (final value in [
       meta['n_ctx'],
+      item['loaded_context_length'],
       item['max_context_length'],
       item['max_model_len'],
       item['context_length'],
