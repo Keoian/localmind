@@ -18,6 +18,7 @@ import 'package:localmind/features/models/utils/model_sort_utils.dart';
 import 'package:localmind/features/servers/providers/server_providers.dart';
 import 'package:localmind/features/settings/data/models/app_settings.dart';
 import 'package:localmind/l10n/app_localizations.dart';
+import 'dory2_settings.dart';
 import 'model_tile.dart';
 
 class ModelList extends ConsumerStatefulWidget {
@@ -114,6 +115,9 @@ class _ModelListState extends ConsumerState<ModelList> {
     // The field keeps its text here: a controller would be disposed while
     // the closing sheet still shows the focused field.
     var maxTokensEntry = modelMaxTokens?.toString() ?? '';
+    var recurrentLoops = ref
+        .read(settingsProvider)
+        .recurrentLoopsForModel(widget.serverId, model.id);
 
     await showModalBottomSheet<void>(
       context: context,
@@ -216,6 +220,13 @@ class _ModelListState extends ConsumerState<ModelList> {
                   ),
                   const SizedBox(height: 12),
                 ],
+                if (model.isDory2) ...[
+                  Dory2Settings(
+                    initialLoops: recurrentLoops,
+                    onLoopsChanged: (loops) => recurrentLoops = loops,
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 TextField(
                   controller: noteController,
                   decoration: InputDecoration(
@@ -246,6 +257,15 @@ class _ModelListState extends ConsumerState<ModelList> {
                                 model.id,
                                 int.tryParse(maxTokensEntry.trim()),
                               );
+                          if (model.isDory2) {
+                            ref
+                                .read(settingsProvider.notifier)
+                                .setModelRecurrentLoops(
+                                  widget.serverId,
+                                  model.id,
+                                  recurrentLoops,
+                                );
+                          }
                           await ref
                               .read(modelMetadataProvider.notifier)
                               .setNote(model.id, noteController.text);

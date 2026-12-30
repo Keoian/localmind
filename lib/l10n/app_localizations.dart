@@ -6573,6 +6573,30 @@ abstract class AppLocalizations {
   /// **'Leave empty to use the default. A chat\'s own limit still wins.'**
   String get model_max_tokens_help;
 
+  /// Label of the loop count choice in the options of an NVIDIA Dory 2.0 model. A loop is one pass through the model's shared block of layers.
+  ///
+  /// In en, this message translates to:
+  /// **'Loops'**
+  String get dory2_loops_label;
+
+  /// Choice that leaves the loop count of a Dory 2.0 model to the server
+  ///
+  /// In en, this message translates to:
+  /// **'Server default'**
+  String get dory2_loops_server_default;
+
+  /// Help text under the loop count choice of a Dory 2.0 model. vLLM and llama.cpp are server programs.
+  ///
+  /// In en, this message translates to:
+  /// **'How many times Dory 2.0 runs its shared layers for each token. More loops reason better and run slower; NVIDIA suggests starting with 2. vLLM takes this with every request. llama.cpp sets it when the server starts, so there it changes nothing.'**
+  String get dory2_loops_help;
+
+  /// Note in the options of a Dory 2.0 model about the sampling settings its chats get
+  ///
+  /// In en, this message translates to:
+  /// **'Chats with this model use temperature {temperature} and top P {topP}, as NVIDIA recommends, until you set your own in Chat Settings.'**
+  String dory2_sampling_note(String temperature, String topP);
+
   /// Notice above the input while another chat's reply generates in the background
   ///
   /// In en, this message translates to:

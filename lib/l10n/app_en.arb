@@ -3929,6 +3929,30 @@
   "@model_max_tokens_help": {
     "description": "Help text under the per-model max tokens field"
   },
+  "dory2_loops_label": "Loops",
+  "@dory2_loops_label": {
+    "description": "Label of the loop count choice in the options of an NVIDIA Dory 2.0 model. A loop is one pass through the model's shared block of layers."
+  },
+  "dory2_loops_server_default": "Server default",
+  "@dory2_loops_server_default": {
+    "description": "Choice that leaves the loop count of a Dory 2.0 model to the server"
+  },
+  "dory2_loops_help": "How many times Dory 2.0 runs its shared layers for each token. More loops reason better and run slower; NVIDIA suggests starting with 2. vLLM takes this with every request. llama.cpp sets it when the server starts, so there it changes nothing.",
+  "@dory2_loops_help": {
+    "description": "Help text under the loop count choice of a Dory 2.0 model. vLLM and llama.cpp are server programs."
+  },
+  "dory2_sampling_note": "Chats with this model use temperature {temperature} and top P {topP}, as NVIDIA recommends, until you set your own in Chat Settings.",
+  "@dory2_sampling_note": {
+    "description": "Note in the options of a Dory 2.0 model about the sampling settings its chats get",
+    "placeholders": {
+      "temperature": {
+        "type": "String"
+      },
+      "topP": {
+        "type": "String"
+      }
+    }
+  },
   "background_generation_notice": "Still replying in \"{title}\". You can send here once it finishes. Tap to open.",
   "@background_generation_notice": {
     "description": "Notice above the input while another chat's reply generates in the background",

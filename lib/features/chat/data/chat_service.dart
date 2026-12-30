@@ -1752,14 +1752,28 @@ class OpenRouterChatService implements ChatService {
 /// Applies the standard OpenAI-compatible `reasoning_effort` field. Avoid
 /// broadcasting provider-specific aliases because strict compatible servers
 /// reject unknown request keys.
+///
+/// A model that is switched through its chat template gets
+/// `chat_template_kwargs.enable_thinking` instead, and a loop count goes as
+/// `vllm_xargs.num_loops`. Both are sent only for a model known to take
+/// them (see [ChatParameters.thinkingByChatTemplate]).
 void _applyOpenAICompatibleReasoningControl(
   Map<String, dynamic> body,
   ChatParameters params,
 ) {
-  if (params.reasoningEnabled == false) {
+  final enabled = params.reasoningEnabled;
+  if (params.thinkingByChatTemplate) {
+    if (enabled != null) {
+      body['chat_template_kwargs'] = {'enable_thinking': enabled};
+    }
+  } else if (enabled == false) {
     body['reasoning_effort'] = 'none';
-  } else if (params.reasoningEnabled == true) {
+  } else if (enabled == true) {
     body['reasoning_effort'] = params.reasoningEffort.apiValue;
+  }
+  final loops = params.recurrentLoops;
+  if (loops != null) {
+    body['vllm_xargs'] = {'num_loops': loops};
   }
 }
 

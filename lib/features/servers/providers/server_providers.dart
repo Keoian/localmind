@@ -457,6 +457,9 @@ class ServersNotifier extends AsyncNotifier<List<Server>> {
     if (prefs.containsKey(sdKey)) await prefs.remove(sdKey);
     if (!ref.mounted) return;
     ref.read(settingsProvider.notifier).forgetServerModelMaxTokens(serverId);
+    ref
+        .read(settingsProvider.notifier)
+        .forgetServerModelRecurrentLoops(serverId);
     ref.invalidate(manualImageModelIdsProvider(serverId));
     ref.invalidate(stableDiffusionOptionsProvider(serverId));
     final data = await _loadAll();

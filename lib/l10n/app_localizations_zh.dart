@@ -3480,6 +3480,21 @@ class AppLocalizationsZh extends AppLocalizations {
       'Leave empty to use the default. A chat\'s own limit still wins.';
 
   @override
+  String get dory2_loops_label => 'Loops';
+
+  @override
+  String get dory2_loops_server_default => 'Server default';
+
+  @override
+  String get dory2_loops_help =>
+      'How many times Dory 2.0 runs its shared layers for each token. More loops reason better and run slower; NVIDIA suggests starting with 2. vLLM takes this with every request. llama.cpp sets it when the server starts, so there it changes nothing.';
+
+  @override
+  String dory2_sampling_note(String temperature, String topP) {
+    return 'Chats with this model use temperature $temperature and top P $topP, as NVIDIA recommends, until you set your own in Chat Settings.';
+  }
+
+  @override
   String background_generation_notice(String title) {
     return '“$title”仍在生成回复。完成后即可在此发送。点按打开。';
   }

@@ -6,6 +6,7 @@ import '../../features/chat/data/models/mcp_integration.dart';
 import '../../features/chat/data/tools/tool_grant.dart';
 import '../../features/chat/utils/image_upload_utils.dart';
 import '../../features/memory/data/models/user_memory.dart';
+import '../../features/models/data/models/model_family.dart';
 import '../../features/settings/data/models/app_settings.dart';
 import '../logger/app_logger.dart';
 import '../models/enums.dart';
@@ -80,8 +81,24 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 
   void setTemperature(double value) =>
-      _update(state.copyWith(temperature: value));
-  void setTopP(double value) => _update(state.copyWith(topP: value));
+      _update(state.copyWith(temperature: value, temperatureChosen: true));
+  void setTopP(double value) =>
+      _update(state.copyWith(topP: value, topPChosen: true));
+
+  /// Sets the loop count of one Dory 2.0 model, or removes it when [loops]
+  /// is null or not a loop count, so the server decides again.
+  void setModelRecurrentLoops(String serverId, String modelId, int? loops) {
+    final key = AppSettings.modelKey(serverId, modelId);
+    final byModel = {...state.modelRecurrentLoops};
+    final count = dory2LoopsFrom(loops);
+    if (count == null) {
+      if (byModel.remove(key) == null) return;
+    } else {
+      if (byModel[key] == count) return;
+      byModel[key] = count;
+    }
+    _update(state.copyWith(modelRecurrentLoops: byModel));
+  }
 
   /// Sets the default reply limit. A number that is not a limit is ignored,
   /// and one above [AppSettings.maxTokensLimit] saves as that limit.
@@ -115,6 +132,22 @@ class SettingsNotifier extends Notifier<AppSettings> {
     _update(
       state.copyWith(
         modelMaxTokens: {
+          for (final entry in byModel.entries)
+            if (!entry.key.startsWith(prefix)) entry.key: entry.value,
+        },
+      ),
+    );
+  }
+
+  /// Removes all per-model loop counts for [serverId] (e.g. when the server
+  /// is deleted).
+  void forgetServerModelRecurrentLoops(String serverId) {
+    final prefix = AppSettings.modelKey(serverId, '');
+    final byModel = state.modelRecurrentLoops;
+    if (!byModel.keys.any((key) => key.startsWith(prefix))) return;
+    _update(
+      state.copyWith(
+        modelRecurrentLoops: {
           for (final entry in byModel.entries)
             if (!entry.key.startsWith(prefix)) entry.key: entry.value,
         },

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../../core/constants/app_constants.dart';
 import '../../../core/logger/app_logger.dart';
 import '../../../core/models/enums.dart';
+import '../../models/data/models/model_family.dart';
 import '../../models/data/models/model_info.dart';
 import 'models/connection_diagnosis.dart';
 import 'models/server.dart';
@@ -716,16 +717,28 @@ class ServerApiService {
 
         final rawCapabilities = item['capabilities'];
         final capabilities = _parseModelCapabilities(rawCapabilities);
+        // Dory 2.0 thinks unless a request turns it off, and no
+        // OpenAI-compatible server says so in its model list: llama.cpp
+        // lists `capabilities: ["completion"]` and vLLM lists none.
+        final isDory2 =
+            !capabilities.supportsReasoning &&
+            server.type == ServerType.openAICompatible &&
+            isDory2Model(id, name: displayName, architecture: archName);
         final isReasoning =
             capabilities.supportsReasoning ||
+            isDory2 ||
             (rawCapabilities == null &&
                 server.type == ServerType.openAICompatible &&
                 _isOpenAICompatibleReasoningModel(id));
         final supportedReasoningEfforts = capabilities.supportsReasoning
             ? capabilities.supportedReasoningEfforts
+            : isDory2
+            ? const ['off', 'on']
             : (isReasoning ? const ['low', 'medium', 'high'] : null);
         final defaultReasoningEffort = capabilities.supportsReasoning
             ? capabilities.defaultReasoningEffort
+            : isDory2
+            ? 'on'
             : (isReasoning ? 'medium' : null);
         final reasoningMandatory = capabilities.supportsReasoning
             ? capabilities.reasoningMandatory

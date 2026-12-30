@@ -1,5 +1,6 @@
 import '../../../../core/models/enums.dart';
 import '../../../on_device/data/models/on_device_model.dart';
+import 'model_family.dart';
 
 class ModelInfo {
   final String id;
@@ -72,6 +73,14 @@ class ModelInfo {
     this.inputPricePerMillion,
     this.outputPricePerMillion,
   });
+
+  /// Whether this is Dory 2.0 on an OpenAI-compatible server, where the app
+  /// has to know the model by name to turn its thinking off, set its loop
+  /// count and use its sampling. LM Studio and Ollama describe a model's
+  /// reasoning themselves.
+  bool get isDory2 =>
+      serverType == ServerType.openAICompatible &&
+      isDory2Model(id, name: name, architecture: architecture);
 
   String get displayName {
     if (name.isNotEmpty) return name;

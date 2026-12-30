@@ -2201,10 +2201,13 @@ class ChatNotifier extends Notifier<ChatState> {
 
     final reasoningConfig = ref.read(chatReasoningConfigProvider);
     final reasoningMandatory = selectedModel?.reasoningMandatory ?? false;
+    // Dory 2.0 is switched through its chat template and does not read the
+    // prompt for `/no_think`: there the token would only be stray text.
     final shouldDisableThinking =
         (selectedModel?.supportsReasoning ?? false) &&
         !reasoningMandatory &&
-        !reasoningConfig.enabled;
+        !reasoningConfig.enabled &&
+        !(selectedModel?.isDory2 ?? false);
 
     final personaPrompt = _getPersonaSystemPrompt();
     var systemContent =
