@@ -828,6 +828,191 @@ void main() {
     });
   });
 
+  // "Recent messages to keep" with a chat that uses tools. Messages are
+  // named `u` user, `a` assistant, `tc[k]` assistant message with k tool
+  // calls, `t` tool result; the chat ends with the slot the reply is written
+  // into, as it does when the app builds a request.
+  group('a limit on recent messages', () {
+    final system = _msg('sys', MessageRole.system, 'System prompt');
+    // "Use server default" on a server that reports 1048576.
+    const serverDefault = 1048576;
+
+    Message user(String id, [String content = 'A question']) =>
+        _msg(id, MessageRole.user, content);
+    Message reply(String id) => _msg(id, MessageRole.assistant, 'An answer');
+
+    /// One round of [count] tool calls and their results.
+    List<Message> toolRound(String round, int count) => [
+      _msg(
+        'tc[$count]',
+        MessageRole.assistant,
+        '',
+        toolCalls: [
+          for (var i = 0; i < count; i++)
+            ToolCallData(
+              id: '$round-$i',
+              toolName: 'fetch',
+              arguments: {'page': i},
+            ),
+        ],
+      ),
+      for (var i = 0; i < count; i++)
+        _msg('t', MessageRole.tool, 'Result $i', toolCallId: '$round-$i'),
+    ];
+
+    /// What goes out after the system prompt; the chat services leave the
+    /// reply slot out of the request.
+    String sent(
+      List<Message> chat, {
+      int? limit,
+      int contextLength = serverDefault,
+    }) {
+      final fit = fitMessagesToContextWindow(
+        messages: [system, ...chat],
+        contextLength: contextLength,
+        maxHistoryMessages: limit,
+      );
+      expect(fit.fits, isTrue);
+      expect(fit.messages.first.id, 'sys');
+      _expectCallsAndResultsPaired(fit.messages);
+      return fit.messages
+          .where((m) => m.role != MessageRole.system && m.id != 'reply')
+          .map((m) => m.id)
+          .join(' ');
+    }
+
+    test('without tools, 4 keeps the exchange before the new message', () {
+      final chat = [
+        user('u1'),
+        reply('a1'),
+        user('u2'),
+        reply('a2'),
+        user('u3'),
+        _replySlot(),
+      ];
+      expect(sent(chat, limit: 4), 'u2 a2 u3');
+    });
+
+    final afterAToolTurn = [
+      user('u1'),
+      ...toolRound('r1', 1),
+      ...toolRound('r2', 2),
+      reply('a1'),
+      user('u2'),
+      _replySlot(),
+    ];
+
+    test('a turn that used tools counts as a question and a reply', () {
+      // Stored as seven messages, and still the one exchange before u2.
+      const whole = 'u1 tc[1] t tc[2] t t a1 u2';
+      expect(sent(afterAToolTurn, limit: 4), whole);
+      expect(sent(afterAToolTurn, limit: 8), whole);
+      expect(sent(afterAToolTurn), whole);
+    });
+
+    test('a turn of 4 rounds with 3 calls each stays under 12', () {
+      final chat = [
+        user('u1'),
+        for (var round = 1; round <= 4; round++) ...toolRound('r$round', 3),
+        reply('a1'),
+        user('u2'),
+        _replySlot(),
+      ];
+      expect(
+        sent(chat, limit: 12),
+        'u1 ${List.filled(4, 'tc[3] t t t').join(' ')} a1 u2',
+      );
+    });
+
+    test('a tool follow-up keeps its question and the exchange before', () {
+      for (final calls in [2, 3]) {
+        final chat = [
+          user('u0'),
+          reply('a0'),
+          user('u1'),
+          ...toolRound('r1', calls),
+          _replySlot(),
+        ];
+        expect(
+          sent(chat, limit: 4),
+          'u0 a0 u1 tc[$calls] ${List.filled(calls, 't').join(' ')}',
+        );
+      }
+    });
+
+    test('still limits the history, in whole turns', () {
+      final chat = [
+        user('u1'),
+        ...toolRound('r1', 1),
+        reply('a1'),
+        user('u2'),
+        ...toolRound('r2', 1),
+        reply('a2'),
+        user('u3'),
+        ...toolRound('r3', 1),
+        reply('a3'),
+        user('u4'),
+        _replySlot(),
+      ];
+      // The new message, and room for one exchange before it.
+      expect(sent(chat, limit: 4), 'u3 tc[1] t a3 u4');
+      // The new message and three exchanges would be seven.
+      expect(sent(chat, limit: 6), 'u2 tc[1] t a2 u3 tc[1] t a3 u4');
+      expect(
+        sent(chat, limit: 8),
+        'u1 tc[1] t a1 u2 tc[1] t a2 u3 tc[1] t a3 u4',
+      );
+      // No room for an exchange: the new message alone.
+      expect(sent(chat, limit: 2), 'u4');
+    });
+
+    test('keeps the same history through a turn, round after round', () {
+      final history = [user('u1'), reply('a1'), user('u2'), reply('a2')];
+      final turn = <Message>[user('u3')];
+      expect(sent([...history, ...turn, _replySlot()], limit: 4), 'u2 a2 u3');
+
+      turn.addAll(toolRound('r1', 2));
+      expect(
+        sent([...history, ...turn, _replySlot()], limit: 4),
+        'u2 a2 u3 tc[2] t t',
+      );
+
+      turn.addAll(toolRound('r2', 3));
+      expect(
+        sent([...history, ...turn, _replySlot()], limit: 4),
+        'u2 a2 u3 tc[2] t t tc[3] t t t',
+      );
+    });
+
+    test('a new message over the budget is kept and reported, with or '
+        'without the reply slot', () {
+      // ceil(50100 / 3) + 12 = 16712 estimated tokens, over a 16384 context.
+      final longMessage = user('u_long', 'x' * 50100);
+      final chat = [
+        user('u1'),
+        reply('a1'),
+        user('u2'),
+        reply('a2'),
+        longMessage,
+      ];
+
+      for (final messages in [
+        [system, ...chat, _replySlot()],
+        [system, ...chat],
+      ]) {
+        final fit = fitMessagesToContextWindow(
+          messages: messages,
+          contextLength: 16384,
+        );
+        expect(fit.fits, isFalse);
+        expect(fit.messages.where((m) => m.id != 'reply').map((m) => m.id), [
+          'sys',
+          'u_long',
+        ]);
+      }
+    });
+  });
+
   group('AppSettings context shifting persistence', () {
     test('round-trips contextSlidingEnabled and contextHistoryLimit', () {
       final initial = AppSettings();

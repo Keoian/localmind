@@ -2115,6 +2115,18 @@ abstract class AppLocalizations {
   /// **'{count} msgs'**
   String context_history_limit_count(int count);
 
+  /// Explains the Auto choice under the recent-message limit chips
+  ///
+  /// In en, this message translates to:
+  /// **'Sends as many recent messages as fit the context.'**
+  String get context_history_limit_auto_note;
+
+  /// Explains a chosen recent-message limit under the chips: it always applies, and tool calls do not count as messages
+  ///
+  /// In en, this message translates to:
+  /// **'Sends at most the last {count} messages, even when more would fit. A question and the whole reply to it count as two, whatever tools the reply used.'**
+  String context_history_limit_count_note(int count);
+
   /// Warning when MCP is disabled
   ///
   /// In en, this message translates to:

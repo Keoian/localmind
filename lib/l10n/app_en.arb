@@ -1397,6 +1397,19 @@
       }
     }
   },
+  "context_history_limit_auto_note": "Sends as many recent messages as fit the context.",
+  "@context_history_limit_auto_note": {
+    "description": "Explains the Auto choice under the recent-message limit chips"
+  },
+  "context_history_limit_count_note": "Sends at most the last {count} messages, even when more would fit. A question and the whole reply to it count as two, whatever tools the reply used.",
+  "@context_history_limit_count_note": {
+    "description": "Explains a chosen recent-message limit under the chips: it always applies, and tool calls do not count as messages",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mcp_disabled_warning": "MCP is disabled globally. Enable it in Settings to use these features.",
   "@mcp_disabled_warning": {
     "description": "Warning when MCP is disabled"

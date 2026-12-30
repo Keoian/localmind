@@ -125,8 +125,10 @@ class ContextFit {
 ///    reply is written into; it stays too and is not counted.
 /// 3. Older turns are added newest first while they fit, and only whole, so
 ///    a tool call is never sent without its results or the results without
-///    the call. [maxHistoryMessages] limits how many messages that may be;
-///    the current turn is kept even when it alone has more.
+///    the call. [maxHistoryMessages] limits how many messages that may be,
+///    counted as the chat reads: a user message is one and the reply to it
+///    is one, whatever tool calls, results and partial replies the reply is
+///    stored as. The current turn is kept whatever the limit is.
 /// 4. When the current turn alone is over the budget, its tool results are
 ///    cut short, the longest first, and end with [toolResultTruncationMarker].
 ///    When that is not enough, the reply headroom is given up down to its
@@ -217,18 +219,19 @@ ContextFit fitMessagesToContextWindow({
     fits = fixedTokens + currentTokens + minReplyReserve <= contextLength;
   } else {
     var remaining = budget - currentTokens;
-    var messageCount = current.length;
+    var messageCount = _countForLimit(current);
     for (final turn in _turnsOf(older).reversed) {
       final turnTokens = _tokensOf(turn);
       if (turnTokens > remaining) break;
+      final turnCount = _countForLimit(turn);
       if (maxHistoryMessages != null &&
           maxHistoryMessages > 0 &&
-          messageCount + turn.length > maxHistoryMessages) {
+          messageCount + turnCount > maxHistoryMessages) {
         break;
       }
       keptOlder.insertAll(0, turn);
       remaining -= turnTokens;
-      messageCount += turn.length;
+      messageCount += turnCount;
     }
   }
 
@@ -279,6 +282,26 @@ bool _isReplySlot(Message message) =>
     message.content.isEmpty &&
     (message.toolCalls?.isEmpty ?? true) &&
     (message.attachmentPaths?.isEmpty ?? true);
+
+/// How many messages [messages] are for a limit on the history: each user
+/// message is one, and so is each reply, which is everything between two
+/// user messages. A reply that used tools is stored as many messages (one
+/// per round of calls and one per result) and still reads as one reply, so a
+/// limit counted in stored messages would drop a whole turn for its tools.
+int _countForLimit(List<Message> messages) {
+  var count = 0;
+  var inReply = false;
+  for (final message in messages) {
+    if (message.role == MessageRole.user) {
+      count++;
+      inReply = false;
+    } else if (!inReply) {
+      count++;
+      inReply = true;
+    }
+  }
+  return count;
+}
 
 /// [messages] split into turns, each starting at a user message. Assistant
 /// and tool messages ahead of the first user message belong to no turn and

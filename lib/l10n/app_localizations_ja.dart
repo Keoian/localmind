@@ -1076,6 +1076,15 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get context_history_limit_auto_note =>
+      'Sends as many recent messages as fit the context.';
+
+  @override
+  String context_history_limit_count_note(int count) {
+    return 'Sends at most the last $count messages, even when more would fit. A question and the whole reply to it count as two, whatever tools the reply used.';
+  }
+
+  @override
   String get mcp_disabled_warning => 'MCPはグローバルで無効化されています。設定画面から有効化して使用してください。';
 
   @override

@@ -28,6 +28,7 @@ class ContextSlidingSection extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final muted = isDark ? AppColors.darkMutedText : AppColors.lightMutedText;
     final titleColor = isDark ? Colors.white : Colors.black;
+    final chosenLimit = historyLimit;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -90,6 +91,16 @@ class ContextSlidingSection extends StatelessWidget {
                   onSelected: (_) => onHistoryLimitChanged(limit),
                 ),
             ],
+          ),
+          const SizedBox(height: 8),
+          // A limit applies to every request, not only once the context is
+          // full, which the switch's own description does not say.
+          Text(
+            chosenLimit == null
+                ? l10n.context_history_limit_auto_note
+                : l10n.context_history_limit_count_note(chosenLimit),
+            key: const ValueKey('context_history_limit_note'),
+            style: TextStyle(fontSize: 11, color: muted),
           ),
         ],
       ],
