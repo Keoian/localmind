@@ -6,6 +6,7 @@ import 'package:localmind/core/models/enums.dart';
 import 'package:localmind/core/providers/app_providers.dart';
 import 'package:localmind/features/conversations/providers/conversation_providers.dart'
     as conv;
+import 'package:localmind/features/models/data/models/model_family.dart';
 import 'package:localmind/features/models/data/models/model_info.dart';
 import 'package:localmind/features/personas/data/models/persona.dart';
 import 'package:localmind/features/personas/providers/personas_providers.dart';
@@ -17,6 +18,41 @@ import '../data/models/chat_parameters.dart';
 import '../utils/context_length_resolver.dart';
 import 'chat_reasoning_providers.dart';
 import 'model_selection_providers.dart';
+
+/// The sampling a chat gets from its model instead of the app's defaults,
+/// for a model that comes with settings of its own. Each value is null when
+/// the app's setting applies: the model has none, or the user has set
+/// their own.
+///
+/// Dory 2.0 is the one such model: NVIDIA recommends temperature 1.0 and
+/// top P 0.95 for it, away from the app's 0.7 and 0.9.
+final modelSamplingProvider = Provider<({double? temperature, double? topP})>((
+  ref,
+) {
+  final selected = ref.watch(selectedModelProvider);
+  if (selected == null || !selected.isDory2) {
+    return (temperature: null, topP: null);
+  }
+  Server? activeServer;
+  try {
+    activeServer = ref.watch(activeServerProvider);
+  } on ProviderException catch (e) {
+    if (!_isUnimplementedProviderError(e)) rethrow;
+    return (temperature: null, topP: null);
+  } on UnimplementedError {
+    return (temperature: null, topP: null);
+  }
+  if (selected.serverId != activeServer?.id) {
+    return (temperature: null, topP: null);
+  }
+  final (ownTemperature, ownTopP) = ref.watch(
+    settingsProvider.select((s) => (s.hasOwnTemperature, s.hasOwnTopP)),
+  );
+  return (
+    temperature: ownTemperature ? null : dory2Temperature,
+    topP: ownTopP ? null : dory2TopP,
+  );
+});
 
 final chatParamsProvider = Provider<ChatParameters>((ref) {
   final settings = ref.watch(settingsProvider);
@@ -42,6 +78,7 @@ final chatParamsProvider = Provider<ChatParameters>((ref) {
             ? selected
             : null);
 
+  final isDory2 = selectedModel != null && selectedModel.isDory2;
   final reasoningConfig = ref.watch(chatReasoningConfigProvider);
   final modelSupportsReasoning = selectedModel?.supportsReasoning ?? false;
   // Mandatory-reasoning models can't run with thinking off, so force it on
@@ -93,8 +130,11 @@ final chatParamsProvider = Provider<ChatParameters>((ref) {
     }
   }
 
-  double temperature = settings.temperature;
-  double topP = settings.topP;
+  // Precedence for sampling: per-chat > persona > the user's own default >
+  // the model's own sampling > app default.
+  final modelSampling = ref.watch(modelSamplingProvider);
+  double temperature = modelSampling.temperature ?? settings.temperature;
+  double topP = modelSampling.topP ?? settings.topP;
   // Precedence for maxTokens: per-chat > persona > per-model > global default.
   int maxTokens = settings.maxTokens;
 
@@ -175,6 +215,17 @@ final chatParamsProvider = Provider<ChatParameters>((ref) {
     ),
     reasoningAllowedOptions: selectedModel?.supportedReasoningEfforts,
     reasoningDefaultOption: selectedModel?.defaultReasoningEffort,
+    // A server that lists reasoning efforts of its own for the model is
+    // answered in those, with `reasoning_effort`.
+    thinkingByChatTemplate:
+        isDory2 &&
+        !hasGranularReasoningChoice(selectedModel.supportedReasoningEfforts),
+    recurrentLoops: isDory2
+        ? settings.recurrentLoopsForModel(
+            selectedModel.serverId,
+            selectedModel.id,
+          )
+        : null,
   );
 });
 

@@ -57,8 +57,13 @@ class _ChatSettingsSheetState extends ConsumerState<ChatSettingsSheet> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // Parameters
-    final temperature = activeConv?.temperature ?? settings.temperature;
-    final topP = activeConv?.topP ?? settings.topP;
+    // The chat's own value, else the model's own sampling, else the default.
+    final modelSampling = ref.watch(modelSamplingProvider);
+    final temperature =
+        activeConv?.temperature ??
+        modelSampling.temperature ??
+        settings.temperature;
+    final topP = activeConv?.topP ?? modelSampling.topP ?? settings.topP;
     // The chat's own limit, else the model's, else the app default.
     final maxTokens = ref.watch(chatParamsProvider.select((p) => p.maxTokens));
 

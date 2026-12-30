@@ -51,6 +51,17 @@ class ChatParameters {
   /// snapping efforts.
   final String? reasoningDefaultOption;
 
+  /// Whether an OpenAI-compatible server is told to think or not through
+  /// the model's chat template (`chat_template_kwargs.enable_thinking`)
+  /// instead of `reasoning_effort`. Dory 2.0 is switched that way on vLLM
+  /// and llama.cpp.
+  final bool thinkingByChatTemplate;
+
+  /// How many times Dory 2.0 runs its shared block of layers for a token,
+  /// 1 to 4, or null to leave it to the server. vLLM takes it with each
+  /// request; llama.cpp sets it when the server starts and ignores it here.
+  final int? recurrentLoops;
+
   const ChatParameters({
     required this.temperature,
     required this.topP,
@@ -71,6 +82,8 @@ class ChatParameters {
     this.reasoningEffort = ReasoningEffort.low,
     this.reasoningAllowedOptions,
     this.reasoningDefaultOption,
+    this.thinkingByChatTemplate = false,
+    this.recurrentLoops,
   });
 
   factory ChatParameters.defaults() => const ChatParameters(
@@ -105,6 +118,8 @@ class ChatParameters {
     ReasoningEffort? reasoningEffort,
     List<String>? reasoningAllowedOptions,
     String? reasoningDefaultOption,
+    bool? thinkingByChatTemplate,
+    Object? recurrentLoops = _unset,
   }) {
     return ChatParameters(
       temperature: temperature ?? this.temperature,
@@ -132,6 +147,11 @@ class ChatParameters {
           reasoningAllowedOptions ?? this.reasoningAllowedOptions,
       reasoningDefaultOption:
           reasoningDefaultOption ?? this.reasoningDefaultOption,
+      thinkingByChatTemplate:
+          thinkingByChatTemplate ?? this.thinkingByChatTemplate,
+      recurrentLoops: identical(recurrentLoops, _unset)
+          ? this.recurrentLoops
+          : recurrentLoops as int?,
     );
   }
 }

@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_edge_ai/flutter_edge_ai.dart';
 
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/models/enums.dart';
 import '../../../../features/chat/data/models/mcp_integration.dart';
 import '../../../../features/chat/data/tools/tool_grant.dart';
 import '../../../../features/chat/utils/image_upload_utils.dart';
 import '../../../../features/memory/data/models/user_memory.dart';
+import '../../../../features/models/data/models/model_family.dart';
 import '../../../../features/tts/data/kitten_tts_model.dart';
 
 enum SyntaxThemeName { light, dark }
@@ -179,6 +181,29 @@ class AppSettings {
   int? maxTokensForModel(String serverId, String modelId) =>
       modelMaxTokens[modelKey(serverId, modelId)];
 
+  /// The loop count the user set for single Dory 2.0 models, 1 to 4, by
+  /// [modelKey]. A model without an entry leaves it to the server.
+  final Map<String, int> modelRecurrentLoops;
+
+  /// The loop count set for this model, or null when the server decides.
+  int? recurrentLoopsForModel(String serverId, String modelId) =>
+      modelRecurrentLoops[modelKey(serverId, modelId)];
+
+  /// Whether the user set [temperature] themselves. A model with sampling
+  /// of its own (Dory 2.0) uses that until they do. Settings saved before
+  /// this flag existed count as set when they differ from the app default.
+  final bool temperatureChosen;
+
+  /// Like [temperatureChosen], for [topP].
+  final bool topPChosen;
+
+  /// Whether [temperature] is the user's own choice.
+  bool get hasOwnTemperature =>
+      temperatureChosen || temperature != AppConstants.defaultTemperature;
+
+  /// Whether [topP] is the user's own choice.
+  bool get hasOwnTopP => topPChosen || topP != AppConstants.defaultTopP;
+
   /// The largest reply limit the app accepts. No model writes this much in
   /// one reply; it keeps a mistyped number from reaching the server.
   static const maxTokensLimit = 1000000;
@@ -278,6 +303,9 @@ class AppSettings {
     this.autoApprovedTools = const [],
     this.conversationAutoApprovedTools = const {},
     this.modelMaxTokens = const {},
+    this.modelRecurrentLoops = const {},
+    this.temperatureChosen = false,
+    this.topPChosen = false,
   });
 
   AppSettings copyWith({
@@ -356,6 +384,9 @@ class AppSettings {
     List<ToolGrant>? autoApprovedTools,
     Map<String, List<ToolGrant>>? conversationAutoApprovedTools,
     Map<String, int>? modelMaxTokens,
+    Map<String, int>? modelRecurrentLoops,
+    bool? temperatureChosen,
+    bool? topPChosen,
   }) {
     return AppSettings(
       temperature: temperature ?? this.temperature,
@@ -471,6 +502,9 @@ class AppSettings {
       conversationAutoApprovedTools:
           conversationAutoApprovedTools ?? this.conversationAutoApprovedTools,
       modelMaxTokens: modelMaxTokens ?? this.modelMaxTokens,
+      modelRecurrentLoops: modelRecurrentLoops ?? this.modelRecurrentLoops,
+      temperatureChosen: temperatureChosen ?? this.temperatureChosen,
+      topPChosen: topPChosen ?? this.topPChosen,
     );
   }
 
@@ -558,6 +592,9 @@ class AppSettings {
           entry.key: [for (final grant in entry.value) grant.toJson()],
       },
       'modelMaxTokens': modelMaxTokens,
+      'modelRecurrentLoops': modelRecurrentLoops,
+      'temperatureChosen': temperatureChosen,
+      'topPChosen': topPChosen,
     };
   }
 
@@ -667,6 +704,15 @@ class AppSettings {
         },
         _ => const {},
       },
+      modelRecurrentLoops: switch (map['modelRecurrentLoops']) {
+        final Map byModel => {
+          for (final entry in byModel.entries)
+            entry.key.toString(): ?dory2LoopsFrom(entry.value),
+        },
+        _ => const {},
+      },
+      temperatureChosen: map['temperatureChosen'] == true,
+      topPChosen: map['topPChosen'] == true,
     );
   }
 
